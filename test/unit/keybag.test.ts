@@ -40,7 +40,9 @@ test('a count above 20 million is refused before any work is done', async () => 
   expect(reason(() => readKeybag(over))).toBe('unsafe');
   const zero = await bagOf({ claimedFirst: 0 });
   expect(reason(() => readKeybag(zero))).toBe('unsafe');
-  const edge = await bagOf({ claimedFirst: 20_000_000 });
+  const slow = await bagOf({ claimedSecond: 1_000_001 });
+  expect(reason(() => readKeybag(slow))).toBe('unsafe');
+  const edge = await bagOf({ claimedFirst: 20_000_000, claimedSecond: 1_000_000 });
   expect(reason(() => readKeybag(edge))).toBeUndefined();
 });
 

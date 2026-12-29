@@ -31,6 +31,7 @@ export type Options = {
   readonly noStatus?: boolean;
   readonly manifestClass?: number;
   readonly claimedFirst?: number;
+  readonly claimedSecond?: number;
 };
 
 export type Folder = Map<string, Uint8Array>;
@@ -181,7 +182,7 @@ export async function makeBackup(sqlite3: Sqlite3Static, options: Options): Prom
     tlv('HMCK', random(40)),
     tlv('WRAP', number(1)),
     tlv('SALT', salt),
-    tlv('ITER', number(second)),
+    tlv('ITER', number(options.claimedSecond ?? second)),
     ...(options.oldKeys
       ? []
       : [
