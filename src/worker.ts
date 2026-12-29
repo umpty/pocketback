@@ -41,6 +41,8 @@ const api = {
 
 export type Api = typeof api;
 
+const handlers = new Map(Object.entries(api));
+
 const waiting = new Map<number, () => void>();
 const outstanding = new Map<number, number>();
 const ahead = 2;
@@ -67,7 +69,8 @@ addEventListener('message', (event) => {
       }
     },
   };
-  const handler: unknown = Reflect.get(api, method);
+  const handler: unknown =
+    typeof method === 'string' && Object.hasOwn(api, method) ? handlers.get(method) : undefined;
   if (typeof handler !== 'function') {
     send({ id, failed: { reason: 'damaged', message: 'The page asked for something unknown.' } });
     return;
