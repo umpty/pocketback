@@ -31,9 +31,9 @@ function digest(directory: string): string {
 }
 
 function chat(page: Page, title: string) {
-  return page.locator('[data-part="chats"] button').filter({
-    has: page.locator('span', { hasText: new RegExp(`^${title.replace(/[+]/g, '\\$&')}$`) }),
-  });
+  return page
+    .locator('[data-part="chats"] button')
+    .filter({ has: page.getByText(title, { exact: true }) });
 }
 
 async function choose(page: Page, folder: string | undefined): Promise<void> {

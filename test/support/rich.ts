@@ -190,9 +190,7 @@ function sms(sqlite3: Sqlite3Static): Uint8Array {
     'insert into chat_handle_join values (4, 5)',
     ...Array.from({ length: 250 }, (_, index) =>
       text(100 + index, 4, 5, 0, `bulk ${index}`, '2026-11-01T10:00:00Z'),
-    )
-      .flat()
-      .map((statement) => statement.replace('2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z')),
+    ).flat(),
     ...text(
       19,
       1,

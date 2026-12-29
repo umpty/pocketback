@@ -636,9 +636,12 @@ function plainHtml(html: string): string {
     apos: "'",
     nbsp: ' ',
   };
-  return html
-    .replace(/<(br|\/p|\/div|\/li)\s*\/?>/gi, '\n')
-    .replace(/<[^>]*>/g, '')
+  let text = html.replace(/<(br|\/p|\/div|\/li)\s*\/?>/gi, '\n');
+  for (let before = ''; before !== text; ) {
+    before = text;
+    text = text.replace(/<[^<>]*>/g, '');
+  }
+  return text
     .replace(/&(#39|[a-z]+);/gi, (whole, name: string) =>
       name === '#39' ? "'" : (entities[name.toLowerCase()] ?? whole),
     )
