@@ -61,9 +61,12 @@ test(`a backup of ${count} files and ${messages} messages opens and answers`, as
     ...execFileSync('ps', ['-axo', 'pid='], { encoding: 'utf8' }).trim().split(/\s+/).map(Number),
   );
   let peak = 0;
+  let stage = 'start';
+  const byStage: Record<string, number> = {};
   let largest: string[] = [];
   const sampler = setInterval(() => {
     const now = resident(firstPid);
+    byStage[stage] = Math.max(byStage[stage] ?? 0, Math.round(now.total / 1e6));
     if (now.total > peak) {
       peak = now.total;
       largest = now.top;
@@ -76,17 +79,21 @@ test(`a backup of ${count} files and ${messages} messages opens and answers`, as
     const started = Date.now();
     await page.locator('#folder').setInputFiles(join(root, 'backup'));
     await expect(page.locator('#facts')).toContainText('Encrypted', { timeout: 600_000 });
+    stage = 'device shown';
     const picked = Date.now();
     await page.getByLabel('Password').fill(bulkPassword);
     await page.getByRole('button', { name: 'Open' }).click();
     await expect(page.getByRole('tab', { name: /^All files/ })).toBeVisible({ timeout: 600_000 });
     const opened = Date.now() - picked;
+    stage = 'opened';
     if (messages > 0) {
+      stage = 'messages';
       await page.getByRole('tab', { name: /^Messages/ }).click();
       await expect(page.locator('[data-part="thread"] p').first()).toBeVisible({
         timeout: 300_000,
       });
     }
+    stage = 'files';
     await page.getByRole('tab', { name: /^All files/ }).click();
     await page.getByLabel('Filter files').fill('file-77');
     await expect(page.locator('#panel output')).toContainText('file');
@@ -99,6 +106,7 @@ test(`a backup of ${count} files and ${messages} messages opens and answers`, as
         pickedMs: picked - started,
         openedMs: opened,
         peakMB: Math.round(peak / 1e6),
+        byStage,
         largest,
       }),
     );
