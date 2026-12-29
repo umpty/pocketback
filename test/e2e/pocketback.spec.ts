@@ -30,6 +30,12 @@ function digest(directory: string): string {
   return hash.digest('hex');
 }
 
+function chat(page: Page, title: string) {
+  return page.locator('[data-part="chats"] button').filter({
+    has: page.locator('span', { hasText: new RegExp(`^${title.replace(/[+]/g, '\\$&')}$`) }),
+  });
+}
+
 async function choose(page: Page, folder: string | undefined): Promise<void> {
   if (page.url() === 'about:blank') {
     await page.goto('./');
@@ -258,6 +264,28 @@ test('a selection is saved as an archive that holds every file', async ({ page, 
   expect(entries.find((entry) => entry.name.endsWith('readme.txt'))?.text).toBe(
     'Plain file.\nSecond line.',
   );
+});
+
+test('messages: sent and received are told apart, a group names its senders, a quick switch shows the chosen conversation', async ({
+  page,
+  made,
+}) => {
+  await opened(page, made.folders['rich'] ?? '');
+  await page.getByRole('tab', { name: /^Messages/ }).click();
+  await chat(page, 'Ada Example').click();
+  const mine = page.locator('[data-part="thread"] p[data-mine="yes"]');
+  await expect(mine.filter({ hasText: 'Reply from me' })).toHaveCount(1);
+  await expect(
+    page.locator('[data-part="thread"] p[data-mine="no"]').filter({ hasText: 'Hello from her' }),
+  ).toHaveCount(1);
+  await expect(page.locator('[data-part="thread"]')).toContainText('Typed text');
+  await chat(page, 'Ada Example, +31600000002, Grandma').click();
+  const grandma = page.locator('[data-part="thread"] p').filter({ hasText: 'Group from Grandma' });
+  await expect(grandma.locator('b')).toHaveText('Grandma');
+  await chat(page, 'Ada Example').click();
+  await chat(page, 'Eva').click();
+  await expect(page.locator('[data-part="thread"]')).toContainText('Eva says hi');
+  await expect(page.locator('[data-part="thread"]')).not.toContainText('Hello from her');
 });
 
 test('closing the backup removes it from the page', async ({ page, made }) => {

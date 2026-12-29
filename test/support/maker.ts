@@ -13,6 +13,7 @@ export type Item = {
   readonly protection?: number;
   readonly flaw?: Flaw;
   readonly rawId?: string;
+  readonly recordSize?: number;
 };
 
 export type Options = {
@@ -33,6 +34,7 @@ export type Options = {
   readonly manifestClass?: number;
   readonly claimedFirst?: number;
   readonly claimedSecond?: number;
+  readonly walMode?: boolean;
 };
 
 export type Folder = Map<string, Uint8Array>;
@@ -234,7 +236,7 @@ export async function makeBackup(sqlite3: Sqlite3Static, options: Options): Prom
       1,
       item.flaw === 'record'
         ? new Uint8Array([1, 2, 3])
-        : record(item, item.data.length, wrapped, protection),
+        : record(item, item.recordSize ?? item.data.length, wrapped, protection),
     ]);
   }
   const manifestKey = await aesKey(random(32), 'AES-CBC');
@@ -244,6 +246,10 @@ export async function makeBackup(sqlite3: Sqlite3Static, options: Options): Prom
   ]);
   new DataView(wrappedManifest.buffer).setUint32(0, manifestClass, true);
   const database = manifestDb(sqlite3, entries);
+  if (options.walMode) {
+    database[18] = 2;
+    database[19] = 2;
+  }
   folder.set('Manifest.db', new Uint8Array(await cbc(Uint8Array.from(database), manifestKey)));
   const date = options.date ?? new Date('2026-12-12T10:00:00Z');
   folder.set(

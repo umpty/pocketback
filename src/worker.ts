@@ -21,6 +21,9 @@ const api = {
   photos: async (_: Context, month: string, offset: number, limit: number) =>
     (await session()).photos(month, offset, limit),
   chats: async (_: Context) => (await session()).chats(),
+  photoCounts: async (_: Context) => (await session()).photoCounts(),
+  photoRows: async (_: Context, month: string) => (await session()).photoRows(month),
+  trim: async (_: Context) => (await session()).trim(),
   messages: async (_: Context, chat: number, offset: number, limit: number) =>
     (await session()).messages(chat, offset, limit),
   contacts: async (_: Context) => (await session()).contacts(),
@@ -80,6 +83,12 @@ addEventListener('message', (event) => {
         return api.months(context);
       case 'photos':
         return api.photos(context, args[0], args[1], args[2]);
+      case 'photoCounts':
+        return api.photoCounts(context);
+      case 'photoRows':
+        return api.photoRows(context, args[0]);
+      case 'trim':
+        return api.trim(context);
       case 'chats':
         return api.chats(context);
       case 'messages':

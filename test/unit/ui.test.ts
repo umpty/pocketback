@@ -1,89 +1,19 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import page from '../../index.html?raw';
-import { run } from '../../src/app.ts';
-import { Client } from '../../src/client.ts';
-import type { Folder } from '../support/maker.ts';
+import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { make, secret } from './support.ts';
-
-const clients: Client[] = [];
-
-function ui(name: string, body: () => Promise<void>): void {
-  test(name, body, 90_000);
-}
-
-function mount(): void {
-  const parsed = new DOMParser().parseFromString(page, 'text/html');
-  document.body.replaceChildren(...parsed.body.children);
-  run(() => {
-    const client = new Client();
-    clients.push(client);
-    return client;
-  });
-}
-
-function element<T extends Element>(selector: string, type: new () => T): T {
-  const found = document.querySelector(selector);
-  if (!(found instanceof type)) {
-    throw new Error(`no ${selector}`);
-  }
-  return found;
-}
-
-function filesOf(folder: Folder, root = 'Backup'): File[] {
-  return [...folder].map(([path, data]) => {
-    const file = new File([Uint8Array.from(data)], path.slice(path.lastIndexOf('/') + 1));
-    Object.defineProperty(file, 'webkitRelativePath', { value: `${root}/${path}` });
-    return file;
-  });
-}
-
-function pickFolder(files: File[]): void {
-  const input = element('#folder', HTMLInputElement);
-  Object.defineProperty(input, 'files', { value: files, configurable: true });
-  input.dispatchEvent(new Event('change'));
-}
-
-async function until(check: () => unknown): Promise<void> {
-  await vi.waitFor(() => expect(check()).toBeTruthy(), { timeout: 15_000, interval: 25 });
-}
-
-function text(selector: string): string {
-  return document.querySelector(selector)?.textContent ?? '';
-}
-
-async function openBackup(folder?: Folder): Promise<void> {
-  mount();
-  pickFolder(filesOf(folder ?? (await make())));
-  await until(() => !element('#unlock', HTMLElement).hidden);
-  element('#password', HTMLInputElement).value = secret;
-  element('#form', HTMLFormElement).requestSubmit();
-  await until(() => !element('#view', HTMLElement).hidden);
-}
-
-function tab(name: RegExp): HTMLButtonElement {
-  const found = [...document.querySelectorAll('[role="tab"]')].find((control) =>
-    name.test(control.textContent ?? ''),
-  );
-  if (!(found instanceof HTMLButtonElement)) {
-    throw new Error(`no tab ${name}`);
-  }
-  return found;
-}
-
-async function show(name: RegExp): Promise<void> {
-  tab(name).click();
-  await until(() => !document.querySelector('#panel [data-state="loading"]'));
-}
-
-function button(label: string, root: ParentNode = document): HTMLButtonElement {
-  const found = [...root.querySelectorAll('button')].find(
-    (control) => control.textContent === label,
-  );
-  if (found === undefined) {
-    throw new Error(`no button ${label}`);
-  }
-  return found;
-}
+import {
+  button,
+  clients,
+  element,
+  filesOf,
+  mount,
+  openBackup,
+  pickFolder,
+  show,
+  tab,
+  text,
+  ui,
+  until,
+} from './ui-support.ts';
 
 beforeEach(() => {
   Reflect.deleteProperty(window, 'showSaveFilePicker');
@@ -99,7 +29,7 @@ afterEach(() => {
 ui('a folder without a backup is named, and so is a wrong password', async () => {
   mount();
   pickFolder([]);
-  expect(element('#problem', HTMLElement).hidden).toBe(true);
+  expect(element('#problem', HTMLElement).hidden).toBe(false);
   pickFolder(filesOf(new Map([['notes.txt', new Uint8Array(1)]])));
   await until(() => !element('#problem', HTMLElement).hidden);
   expect(text('#problem')).toContain('not an iPhone backup');
@@ -123,10 +53,9 @@ ui('a folder with two backups lets the user choose one', async () => {
   const one = filesOf(await make(), 'All/one');
   const two = filesOf(await make({ name: 'Second phone' }), 'All/two');
   pickFolder([...one, ...two]);
-  await until(() => !element('#unlock', HTMLElement).hidden);
-  expect(element('#choice', HTMLElement).hidden).toBe(false);
+  await until(() => !element('#choice', HTMLElement).hidden);
   const which = element('#which', HTMLSelectElement);
-  which.selectedIndex = 1;
+  which.selectedIndex = 2;
   which.dispatchEvent(new Event('change'));
   await until(() => text('#device') === 'Second phone');
 });
@@ -220,7 +149,7 @@ ui('the file list filters, pages, opens, and saves through the picker of the bro
   filter.value = 'readme';
   filter.dispatchEvent(new Event('input'));
   await until(() => document.querySelectorAll('#panel tbody tr').length === 1);
-  expect(text('#panel output')).toBe('1 files');
+  expect(text('#panel output')).toBe('1 file');
   button('Save', element('#panel tbody', HTMLElement)).click();
   await until(() => written.length > 0);
   expect(names).toEqual(['readme.txt']);

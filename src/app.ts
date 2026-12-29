@@ -3,7 +3,7 @@ import { type Client, Failed } from './client.ts';
 import { find, make } from './dom.ts';
 import { backupsIn, type Found } from './folder.ts';
 import { day } from './format.ts';
-import { type Context, panels } from './panels.ts';
+import { type Context, clearPanels, panels } from './panels.ts';
 
 const stages: Readonly<Record<string, string>> = {
   key: 'Making the key',
@@ -67,7 +67,13 @@ export function run(connect: () => Client): void {
     input.value = '';
     found = [];
     say('');
-    view.querySelector('#panel')?.replaceChildren();
+    choice.hidden = true;
+    which.replaceChildren();
+    for (const element of [title, device, facts]) {
+      element.replaceChildren();
+    }
+    clearPanels();
+    clearProblem();
   };
 
   const showFacts = (info: Info): void => {
@@ -87,42 +93,92 @@ export function run(connect: () => Client): void {
     device.textContent = info.name;
   };
 
-  const inspect = async (): Promise<void> => {
+  const inspect = async (index: number): Promise<void> => {
     clearProblem();
-    const chosen = found[which.selectedIndex] ?? found[0];
-    if (chosen === undefined) {
+    const chosen = found[index];
+    if (chosen === undefined || client === undefined) {
       return;
     }
-    client?.stop();
-    client = connect();
+    const session = client;
+    say('Reading the folder');
     try {
-      const info = await client.call('inspect', [chosen.files]);
+      const info = await session.call('inspect', [chosen.files]);
+      say('');
+      if (!info.encrypted) {
+        unlock.hidden = true;
+        fail('This backup is not encrypted. This page opens encrypted backups only.');
+        return;
+      }
       showFacts(info);
       start.hidden = true;
       unlock.hidden = false;
       close.hidden = false;
       password.focus();
     } catch (error) {
-      client.stop();
-      client = undefined;
+      say('');
+      unlock.hidden = true;
       fail(describeFailure(error));
     }
+  };
+
+  const label = async (session: Client, backup: Found): Promise<string> => {
+    try {
+      const info = await session.call('inspect', [backup.files]);
+      const date = info.date === undefined ? '' : `, ${day(info.date)}`;
+      return `${info.name}${date}${info.encrypted ? '' : ', not encrypted'}`;
+    } catch (error) {
+      return `${backup.name}: ${describeFailure(error)}`;
+    }
+  };
+
+  const begin = async (): Promise<void> => {
+    client?.stop();
+    const session = connect();
+    client = session;
+    say('Reading the folder');
+    if (found.length === 1) {
+      await inspect(0);
+      return;
+    }
+    const names = [];
+    for (const backup of found) {
+      names.push(await label(session, backup));
+    }
+    say('');
+    which.replaceChildren(
+      make('option', { value: '-1' }, 'Choose a backup'),
+      ...names.map((name, index) => make('option', { value: String(index) }, name)),
+    );
+    choice.hidden = false;
+    close.hidden = false;
+    start.hidden = true;
   };
 
   input.addEventListener('change', () => {
     clearProblem();
     if (input.files === null || input.files.length === 0) {
+      fail(
+        'No files were chosen. If the browser refused the folder, copy it somewhere else and choose the copy.',
+      );
       return;
     }
     found = backupsIn(input.files);
-    which.replaceChildren(
-      ...found.map((backup, index) => make('option', { value: String(index) }, backup.name)),
-    );
-    choice.hidden = found.length < 2;
-    void inspect();
+    guarded(begin());
   });
 
-  which.addEventListener('change', () => void inspect());
+  const guarded = (work: Promise<void>): void => {
+    work.catch((error: unknown) => {
+      say('');
+      fail(describeFailure(error));
+    });
+  };
+
+  which.addEventListener('change', () => {
+    const index = Number(which.value);
+    if (index >= 0) {
+      guarded(inspect(index));
+    }
+  });
   close.addEventListener('click', reset);
 
   form.addEventListener('submit', (event) => {
@@ -148,6 +204,8 @@ export function run(connect: () => Client): void {
       (summary) => {
         finished();
         say('');
+        found = [];
+        input.value = '';
         unlock.hidden = true;
         view.hidden = false;
         title.textContent = summary.info.name;

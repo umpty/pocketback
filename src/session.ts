@@ -43,6 +43,8 @@ const types: Readonly<Record<string, readonly ['image' | 'audio' | 'text', strin
   jpeg: ['image', 'image/jpeg'],
   gif: ['image', 'image/gif'],
   webp: ['image', 'image/webp'],
+  heic: ['image', 'image/heic'],
+  heif: ['image', 'image/heif'],
   m4a: ['audio', 'audio/mp4'],
   mp3: ['audio', 'audio/mpeg'],
   wav: ['audio', 'audio/wav'],
@@ -64,6 +66,11 @@ const textLimit = 2 * 1024 * 1024;
 const batch = 200;
 const examples = 50;
 
+/** One line for a part: what is shown, what is in the backup but cannot be read, and what the databases say lives only in iCloud. */
+export function describeCounts(counts: views.Counts): string {
+  return `${counts.shown} shown, ${counts.unreadable} in the backup but not readable, ${counts.elsewhere} only in iCloud`;
+}
+
 function need(backup: Backup | undefined): Backup {
   if (backup === undefined) {
     throw new BackupError('damaged', 'No backup is open.');
@@ -80,6 +87,8 @@ export class Session {
   private done = false;
   private chatNotes: { unread: number } = { unread: 0 };
   private photoNote: string | undefined;
+  private photoElsewhere = 0;
+  private readonly parts = new Map<string, views.Counts>();
 
   constructor(sqlite3: Sqlite3Static) {
     this.sqlite3 = sqlite3;
@@ -91,14 +100,7 @@ export class Session {
   }
 
   async inspect(files: Files): Promise<Info> {
-    const info = await examine(this.files(files));
-    if (!info.encrypted) {
-      throw new BackupError(
-        'not-encrypted',
-        'This backup is not encrypted. This page opens encrypted backups only.',
-      );
-    }
-    return info;
+    return examine(this.files(files));
   }
 
   async open(password: Uint8Array, progress: Progress): Promise<Summary> {
@@ -106,6 +108,7 @@ export class Session {
     const backup = await Backup.open(this.sqlite3, this.source, password, progress);
     this.backup = backup;
     const index = await views.indexPhotos(backup);
+    this.photoElsewhere = index.elsewhere;
     this.photoNote =
       index.reason ??
       (index.fromFiles
@@ -130,20 +133,40 @@ export class Session {
     return views.photos(need(this.backup), month, offset, limit);
   }
 
+  photoCounts(): views.Counts {
+    const counts = views.photoCounts(need(this.backup), this.photoElsewhere);
+    this.parts.set('Photos', counts);
+    return counts;
+  }
+
+  photoRows(month: string): { row: number; name: string }[] {
+    return views.photoRows(need(this.backup), month);
+  }
+
   async chats(): Promise<views.Section<views.Conversations>> {
     const result = await views.chats(need(this.backup));
     if (result.status === 'ok') {
       this.chatNotes = { unread: result.value.unread };
+      this.parts.set('Messages', result.value.counts);
     }
     return result;
   }
 
-  messages(chat: number, offset: number, limit: number): Promise<views.Section<views.Message[]>> {
+  messages(chat: number, offset: number, limit: number): Promise<views.Section<views.Page>> {
     return views.messages(need(this.backup), chat, offset, limit);
   }
 
-  contacts(): Promise<views.Section<views.Person[]>> {
-    return views.contacts(need(this.backup));
+  async contacts(): Promise<views.Section<views.People>> {
+    const result = await views.contacts(need(this.backup));
+    if (result.status === 'ok') {
+      this.parts.set('Contacts', result.value.counts);
+    }
+    return result;
+  }
+
+  /** Lets go of the databases that were opened, so that only what is on the screen is held. */
+  trim(): void {
+    this.backup?.release();
   }
 
   notes(): Promise<views.Section<views.Note[]>> {
@@ -165,7 +188,7 @@ export class Session {
   async preview(row: number): Promise<Preview | undefined> {
     const backup = need(this.backup);
     const path = String(
-      first(backup.manifest, 'select path from entry where rowid = ?', [row]) ?? '',
+      first(backup.manifest, 'select path from item where rowid = ?', [row]) ?? '',
     );
     const known = types[views.extension(path)];
     if (known === undefined) {
@@ -215,7 +238,7 @@ export class Session {
       for (const row of selection) {
         const found = rows(
           backup.manifest,
-          'select domain, path, mtime from entry where rowid = ? and flags = 1',
+          'select domain, path, mtime from item where rowid = ? and flags = 1',
           [row],
         )[0];
         if (found === undefined) {
@@ -254,17 +277,14 @@ export class Session {
   async check(progress: (done: number, total: number) => void): Promise<void> {
     const backup = need(this.backup);
     const total = Number(
-      first(
-        backup.manifest,
-        'select count(*) from entry where flags = 1 and state = 0 and size > 0',
-      ) ?? 0,
+      first(backup.manifest, 'select count(*) from item where flags = 1 and state = 0') ?? 0,
     );
     this.checked = 0;
     this.done = false;
     for (let from = 0; ; ) {
       const list = rows(
         backup.manifest,
-        'select rowid from entry where flags = 1 and state = 0 and size > 0 and rowid > ? order by rowid limit ?',
+        'select rowid from item where flags = 1 and state = 0 and rowid > ? order by rowid limit ?',
         [from, batch],
       );
       if (list.length === 0) {
@@ -286,7 +306,7 @@ export class Session {
 
   report(): Report {
     const backup = need(this.backup);
-    const total = Number(first(backup.manifest, 'select count(*) from entry where flags = 1') ?? 0);
+    const total = Number(first(backup.manifest, 'select count(*) from item where flags = 1') ?? 0);
     const kinds: readonly [number, string][] = [
       [states.missing, 'Listed in the backup but not in the folder'],
       [states.record, 'Entry in the file list is damaged'],
@@ -297,14 +317,14 @@ export class Session {
     const groups: Group[] = [];
     for (const [state, kind] of kinds) {
       const count = Number(
-        first(backup.manifest, 'select count(*) from entry where flags = 1 and state = ?', [
+        first(backup.manifest, 'select count(*) from item where flags = 1 and state = ?', [
           state,
         ]) ?? 0,
       );
       if (count > 0) {
         const names = rows(
           backup.manifest,
-          'select domain, path from entry where flags = 1 and state = ? order by domain, path limit ?',
+          'select domain, path from item where flags = 1 and state = ? order by domain, path limit ?',
           [state, examples],
         ).map(([domain, path]) => printable(`${String(domain)}/${String(path)}`));
         groups.push({ kind, count, names });
@@ -327,10 +347,19 @@ export class Session {
     if (this.photoNote !== undefined) {
       notes.push(this.photoNote);
     }
+    this.photoCounts();
+    for (const [part, counts] of this.parts) {
+      notes.push(`${part}: ${describeCounts(counts)}.`);
+    }
     for (const [name, frames] of backup.logs) {
       notes.push(`${printable(name)}: ${frames} pages from its log were applied.`);
     }
-    if (!this.done) {
+    for (const warning of backup.warnings) {
+      notes.push(printable(warning));
+    }
+    if (this.done) {
+      notes.push('The end of every file decrypts. Damage in the middle of a file cannot be seen.');
+    } else {
       notes.push(`${total - this.checked} files are not checked yet.`);
     }
     return { total, checked: this.checked, done: this.done, groups, notes };
@@ -344,7 +373,7 @@ export class Session {
   name(row: number): string {
     return fileName(
       String(
-        first(need(this.backup).manifest, 'select path from entry where rowid = ?', [row]) ?? '',
+        first(need(this.backup).manifest, 'select path from item where rowid = ?', [row]) ?? '',
       ),
     );
   }
