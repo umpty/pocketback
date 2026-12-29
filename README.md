@@ -24,7 +24,12 @@ A wrong password, an incomplete folder, a backup of an unknown version and a bac
 
 ### The folder where Finder and iTunes keep backups
 
-Not tried: which browser can open that folder in place, and which only a copy of it. A run in a virtual Mac with Safari was prepared and waited for a free machine for hours without starting, so nothing was seen. By the documentation: on a Mac the folder is `~/Library/Application Support/MobileSync/Backup`, which macOS protects, and an app can only read it when the user allowed it; on Windows it is `%APPDATA%\Apple Computer\MobileSync\Backup` or, for the Microsoft Store version, `%USERPROFILE%\Apple\MobileSync\Backup`. The page uses a folder input, which has no list of refused folders in the sources of Chromium that were read, but the question was not tried on either system. That is why the page says to copy the folder first.
+Seen in a virtual Mac (macOS 27.3, user admin, Safari) with a made-up backup in `~/Library/Application Support/MobileSync/Backup/` where Finder puts it, and a copy on the desktop. The pictures of each step were kept with the review notes and are not in this repository.
+
+- Safari opens the folder in place. After Choose backup folder the window "Choose Files to Upload" appears. The Library folder is hidden, so press Shift-Command-G, type `~/Library/Application Support/MobileSync/Backup`, press Return, and the folders of the backups are there (the picture shows MobileSync in the list of Application Support). Choose the folder of the backup and press Upload. The page then showed the device, the iOS version and the date. macOS asked no question and nothing had to be switched on in System Settings. That virtual Mac is one where permissions can be given by hand and the first screen of a normal Mac may differ, so a real Mac was not seen.
+- The copy on the desktop works the same way: Desktop in the sidebar, the folder, Upload.
+- Firefox was installed in the virtual Mac, but the way I drove it hung and nothing was seen. Chromium and Chrome were not tried. On Windows the places are `%APPDATA%\Apple Computer\MobileSync\Backup` and, for the Microsoft Store version, `%USERPROFILE%\Apple\MobileSync\Backup` by the documentation; not tried.
+- What the Open step does with the files after the picker (the password and the tabs) was not repeated in the virtual Mac; the end to end tests cover it in a WebKit that is not Safari.
 
 ### What is promised, and how it is tested
 
