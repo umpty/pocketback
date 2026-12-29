@@ -181,6 +181,38 @@ function complete(): Plugin {
   };
 }
 
+/** SQLite starts from bytes that are part of the page, because the page may not fetch anything. */
+function wasmBytes(): Plugin {
+  const name = 'virtual:sqlite-wasm';
+  return {
+    name: 'wasm-bytes',
+    resolveId: (source) => (source === name ? `\0${name}` : undefined),
+    load(id) {
+      if (id !== `\0${name}`) {
+        return undefined;
+      }
+      const wasm = readFileSync('node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm');
+      return `export default Uint8Array.from(atob('${wasm.toString('base64')}'), (char) => char.charCodeAt(0));`;
+    },
+  };
+}
+
+/** SQLite names its program and a helper for a file system that the page does not use. Neither is loaded, so neither ships. */
+function unused(): Plugin {
+  return {
+    name: 'unused',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_, bundle) {
+      for (const name of Object.keys(bundle)) {
+        if (/sqlite3(-[\w-]+)?\.wasm$|opfs-async-proxy/.test(name)) {
+          delete bundle[name];
+        }
+      }
+    },
+  };
+}
+
 /** zod probes for `new Function`. The policy of the page refuses that and reports it, in every test. */
 function jitless(): Plugin {
   let found = false;
@@ -205,8 +237,8 @@ export default defineConfig(({ command }) => ({
   ...(command === 'build' && {
     customLogger: { ...createLogger('warn'), warn: fail, warnOnce: fail },
   }),
-  plugins: [licenses(), complete(), jitless()],
-  worker: { plugins: () => [complete()] },
+  plugins: [licenses(), complete(), jitless(), wasmBytes(), unused()],
+  worker: { plugins: () => [complete(), wasmBytes()] },
   css: {
     transformer: 'lightningcss',
     lightningcss: { drafts: { customMedia: true } },

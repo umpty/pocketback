@@ -22,8 +22,6 @@ outside.d.ts
 playwright.config.ts
 test/e2e/server.ts
 test/e2e/site.spec.ts
-test/e2e/site.ts
 tsconfig.json
 tsconfig.tools.json
-vite.config.ts
 vitest.config.ts

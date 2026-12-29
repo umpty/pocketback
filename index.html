@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; media-src blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types default"
     >
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
@@ -22,20 +22,55 @@
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
+    <aside class="trial" aria-label="Notice">Trial version. Do not rely on its answers yet.</aside>
     <header class="bar">
       <a class="home" href="./">
         <img src="./.github/logo.svg" width="40" height="40" alt="">
         <span>pocketback</span>
       </a>
-      <a href="https://github.com/umpty/pocketback">Source</a>
+      <output id="status"></output>
+      <button id="close" type="button" hidden>Close backup</button>
     </header>
     <main class="stage">
-      <h1 class="display" id="title"><output id="greeting" for="name">hello, world</output></h1>
-      <div class="field">
-        <label for="name">Name</label>
-        <input id="name" type="text" maxlength="40" placeholder="world" autocomplete="given-name" autocapitalize="words" enterkeyhint="done" spellcheck="false">
-        <p id="notice" role="status"></p>
-      </div>
+      <section id="start" aria-label="Backup folder">
+        <h1>Open an iPhone backup</h1>
+        <label class="pick">
+          <span>Choose backup folder</span>
+          <input id="folder" type="file" webkitdirectory>
+        </label>
+      </section>
+      <p id="problem" role="alert" hidden></p>
+      <section id="unlock" aria-label="Backup" hidden>
+        <h2><span id="device">iPhone</span></h2>
+        <dl id="facts"></dl>
+        <label id="choice" hidden>
+          <span>Backup</span>
+          <select id="which"></select>
+        </label>
+        <form id="form">
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+          <button id="open" type="submit">Open</button>
+        </form>
+        <progress id="working" hidden></progress>
+      </section>
+      <section id="view" aria-label="Contents" hidden>
+        <h2><span id="title">iPhone</span></h2>
+        <div id="tabs" role="tablist" aria-label="Parts of the backup"></div>
+        <div id="panel" role="tabpanel"></div>
+        <div id="selection" hidden>
+          <output id="chosen"></output>
+          <button id="archive" type="button">Save as archive</button>
+          <button id="clear" type="button">Clear</button>
+        </div>
+      </section>
     </main>
+    <dialog id="look" aria-label="Preview">
+      <div id="shown"></div>
+      <div id="actions">
+        <button id="saveshown" type="button">Save</button>
+        <button id="closelook" type="button">Close preview</button>
+      </div>
+    </dialog>
   </body>
 </html>
