@@ -325,3 +325,23 @@ test('a wrong password leaves nothing open', async () => {
   });
   expect(() => session.months()).toThrow(BackupError);
 });
+
+test('an entry whose name of a file is a path is never followed', async () => {
+  const hostile: Item = {
+    domain: 'AppDomain-x',
+    path: 'Documents/up.bin',
+    data: bytesOf('x'),
+    rawId: '../../../../etc/passwd',
+  };
+  const session = await opened({ extra: [hostile] });
+  const { entries } = session.list('up.bin', 0, 10);
+  expect(entries).toHaveLength(1);
+  expect(entries[0]?.state).toBe(2);
+  await expect(session.save(entries[0]?.row ?? 0, async () => undefined)).rejects.toBeInstanceOf(
+    BackupError,
+  );
+  expect(
+    session.report().groups.some((group) => group.names.includes('AppDomain-x/Documents/up.bin')),
+  ).toBe(true);
+  session.close();
+});

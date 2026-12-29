@@ -12,6 +12,7 @@ export type Item = {
   readonly mtime?: number;
   readonly protection?: number;
   readonly flaw?: Flaw;
+  readonly rawId?: string;
 };
 
 export type Options = {
@@ -209,7 +210,7 @@ export async function makeBackup(sqlite3: Sqlite3Static, options: Options): Prom
     crypto.subtle.encrypt({ name: 'AES-CBC', iv: zero }, key, data);
   const stranger = await aesKey(random(32), 'AES-KW');
   for (const item of options.items) {
-    const id = await hex(`${item.domain}-${item.path}`);
+    const id = item.rawId ?? (await hex(`${item.domain}-${item.path}`));
     if (item.data === undefined) {
       entries.push([id, item.domain, item.path, 2, record(item, 0, new Uint8Array(0), 0)]);
       continue;
