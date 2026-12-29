@@ -5,7 +5,7 @@ import { binaryPlist, xmlPlist } from '../support/plist-write.ts';
 import { bytesOf } from './support.ts';
 
 const sample = new Map<string, Value>([
-  ['text', 'caf\u00e9 \u4e2d'],
+  ['text', 'na\u00efve \u4e2d'],
   ['plain', 'abc'],
   ['long', 'x'.repeat(300)],
   ['number', 70000],
@@ -21,7 +21,7 @@ const sample = new Map<string, Value>([
 
 test('a binary list reads back as it was written', () => {
   const read = dictionary(parsePlist(binaryPlist(sample)));
-  expect(read.get('text')).toBe('caf\u00e9 \u4e2d');
+  expect(read.get('text')).toBe('na\u00efve \u4e2d');
   expect(read.get('long')).toBe('x'.repeat(300));
   expect(read.get('number')).toBe(70000);
   expect(read.get('big')).toBe(2 ** 40);
