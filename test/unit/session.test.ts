@@ -97,7 +97,7 @@ test('photos are grouped by the date of the photo library, and by the file when 
   expect(none.months().map((month) => month.month)).toEqual(['2026-11', '2026-03']);
   expect(none.photos('2026-03', 0, 10)).toHaveLength(2);
   expect(none.report().notes.join(' ')).toContain('no photo library');
-  expect(session.photos('2026-11', 0, 10).map((photo) => photo.viewable)).toEqual([true, false]);
+  expect(session.photos('2026-11', 0, 10).map((photo) => photo.viewable)).toEqual([true, true]);
   expect(session.photos('unknown', 0, 10)).toEqual([]);
   none.close();
   session.close();
@@ -112,22 +112,23 @@ test('conversations, messages and dates in both units are read', async () => {
   }
   expect(result.value.chats.map((chat) => [chat.title, chat.count])).toEqual([
     ['Friend', 3],
-    ['+31600000001', 2],
+    ['Ada Example', 2],
   ]);
   expect(result.value.unread).toBe(1);
   const friend = result.value.chats[0];
-  const list = await session.messages(friend?.id ?? 0, 0, 10);
-  if (list.status !== 'ok') {
+  const page0 = await session.messages(friend?.id ?? 0, 0, 10);
+  if (page0.status !== 'ok') {
     throw new Error('no messages');
   }
+  const list = { value: page0.value.messages };
   expect(list.value.map((message) => message.text)).toEqual(['', 'Old style date', hostileText]);
   expect(list.value[1]?.when).toBe(Date.UTC(2012, 4, 2, 9));
   expect(list.value[2]?.when).toBe(Date.UTC(2026, 11, 2, 9));
-  expect(list.value[2]?.attachments).toBe(1);
+  expect(list.value[2]?.attachments).toHaveLength(1);
   expect(list.value[0]?.unread).toBe(true);
   expect(list.value[0]?.when).toBeNull();
   const page = await session.messages(friend?.id ?? 0, 2, 10);
-  expect(page).toMatchObject({ status: 'ok', value: [{ text: hostileText }] });
+  expect(page).toMatchObject({ status: 'ok', value: { messages: [{ text: hostileText }] } });
   session.close();
 });
 
@@ -136,12 +137,12 @@ test('contacts and notes are read, with the name of an organization when a perso
   const people = await session.contacts();
   expect(people).toMatchObject({ status: 'ok' });
   if (people.status === 'ok') {
-    expect(people.value.map((person) => person.name).sort()).toEqual([
+    expect(people.value.people.map((person) => person.name).sort()).toEqual([
       'Ada Example',
       'Bob',
       'Invented Org',
     ]);
-    const ada = people.value.find((person) => person.name === 'Ada Example');
+    const ada = people.value.people.find((person) => person.name === 'Ada Example');
     expect(ada?.phones).toEqual(['+31 6 00000001']);
     expect(ada?.emails).toEqual(['ada@example.invalid']);
   }
@@ -243,7 +244,10 @@ test('previews are made from the extension that the page chooses, never from the
     type: 'image/png',
   });
   expect(await session.preview(row('09000'))).toMatchObject({ kind: 'audio' });
-  expect(await session.preview(row('IMG_0004'))).toBeUndefined();
+  expect(await session.preview(row('IMG_0004'))).toMatchObject({
+    kind: 'image',
+    type: 'image/heic',
+  });
   expect(await session.preview(row('sms.db'))).toBeUndefined();
   expect(session.name(row('readme'))).toBe('readme.txt');
   session.close();
@@ -311,7 +315,8 @@ test('a backup that lacks its main files, or is not finished, is named', async (
   await expect(examine(asSource(future))).rejects.toMatchObject({ reason: 'unknown-version' });
   const plain = await make({ encrypted: false });
   const session = new Session(await sqlite3());
-  await expect(session.inspect([...asSource(plain)])).rejects.toMatchObject({
+  expect(await session.inspect([...asSource(plain)])).toMatchObject({ encrypted: false });
+  await expect(session.open(bytesOf(secret), () => undefined)).rejects.toMatchObject({
     reason: 'not-encrypted',
   });
 });

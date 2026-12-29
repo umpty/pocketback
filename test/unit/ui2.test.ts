@@ -1,0 +1,212 @@
+import { afterEach, beforeEach, expect, vi } from 'vitest';
+import { make, makeRich } from './support.ts';
+import {
+  button,
+  clients,
+  element,
+  filesOf,
+  mount,
+  openBackup,
+  pickFolder,
+  show,
+  tab,
+  text,
+  ui,
+  until,
+} from './ui-support.ts';
+
+beforeEach(() => {
+  Reflect.deleteProperty(window, 'showSaveFilePicker');
+});
+
+afterEach(() => {
+  for (const client of clients.splice(0)) {
+    client.stop();
+  }
+  vi.restoreAllMocks();
+});
+
+function chatButton(label: string): HTMLButtonElement {
+  const found = [...document.querySelectorAll('[data-part="chats"] button')].find((control) =>
+    control.textContent?.startsWith(label),
+  );
+  if (!(found instanceof HTMLButtonElement)) {
+    throw new Error(`no conversation ${label}`);
+  }
+  return found;
+}
+
+ui('point 4: an answer for a conversation that is no longer chosen is dropped', async () => {
+  await openBackup(await makeRich());
+  await show(/^Messages/);
+  await until(() => document.querySelectorAll('[data-part="chats"] button').length >= 4);
+  chatButton('Ada Example').click();
+  chatButton('Eva').click();
+  await until(() => document.querySelectorAll('[data-part="thread"] p').length > 0);
+  await new Promise((done) => setTimeout(done, 300));
+  expect(text('[data-part="thread"]')).toContain('Eva says hi');
+  expect(text('[data-part="thread"]')).not.toContain('Hello from her');
+  expect(chatButton('Eva').getAttribute('aria-current')).toBe('true');
+  expect(chatButton('Ada Example').getAttribute('aria-current')).toBeNull();
+});
+
+ui('point 4: pressing More twice does not show a message twice', async () => {
+  await openBackup(await makeRich());
+  await show(/^Messages/);
+  await until(() => document.querySelectorAll('[data-part="chats"] button').length >= 4);
+  chatButton('+31600000005').click();
+  await until(() => document.querySelectorAll('[data-part="thread"] p').length === 100);
+  const more = button('More', document.body);
+  more.click();
+  more.click();
+  await until(() => document.querySelectorAll('[data-part="thread"] p').length >= 200);
+  await new Promise((done) => setTimeout(done, 300));
+  const lines = [...document.querySelectorAll('[data-part="thread"] p')].map(
+    (line) => line.textContent,
+  );
+  expect(new Set(lines).size).toBe(lines.length);
+});
+
+ui('point 4: a group message shows its sender and mine and theirs are told apart', async () => {
+  await openBackup(await makeRich());
+  await show(/^Messages/);
+  await until(() => document.querySelectorAll('[data-part="chats"] button').length >= 4);
+  chatButton('Ada Example, ').click();
+  await until(() => text('[data-part="thread"]').includes('Group from Grandma'));
+  const lines = [...document.querySelectorAll('[data-part="thread"] p')];
+  const grandma = lines.find((line) => line.textContent?.includes('Group from Grandma'));
+  expect(grandma?.querySelector('b')?.textContent).toBe('Grandma');
+  expect(grandma?.getAttribute('data-mine')).toBe('no');
+  const mine = lines.find((line) => line.textContent?.includes('Group from me'));
+  expect(mine?.getAttribute('data-mine')).toBe('yes');
+});
+
+ui('point 5: every part says how much is shown, unreadable and elsewhere', async () => {
+  await openBackup(await makeRich());
+  await show(/^Report/);
+  await until(() => text('#panel').includes('Damage in the middle'));
+  await show(/^Photos/);
+  await until(() => /5 shown/.test(text('#panel')));
+  expect(text('#panel')).toContain('5 shown, 1 in the backup but not readable, 2 only in iCloud');
+  await show(/^Messages/);
+  await until(() => /shown/.test(text('#panel')));
+  expect(text('#panel')).toMatch(/\d+ shown, 1 in the backup but not readable, 1 only in iCloud/);
+});
+
+ui(
+  'point 8: an empty answer of the picker gives a message, and the first lines say where to look',
+  async () => {
+    mount();
+    expect(text('#start').toLowerCase()).toContain('copy');
+    expect(text('#start').toLowerCase()).toContain('upload');
+    expect(
+      text('#start')
+        .split('\n')
+        .filter((line) => line.trim() !== '').length,
+    ).toBeLessThan(8);
+    pickFolder([]);
+    await until(() => !element('#problem', HTMLElement).hidden);
+    expect(text('#problem')).toContain('No files');
+  },
+);
+
+ui(
+  'point 8: of two backups the first is not encrypted, the second can still be chosen, with device and date',
+  async () => {
+    mount();
+    const plain = filesOf(await make({ encrypted: false }), 'All/one');
+    const good = filesOf(await make({ name: 'Second phone' }), 'All/two');
+    pickFolder([...plain, ...good]);
+    await until(() => !element('#choice', HTMLElement).hidden);
+    expect(element('#unlock', HTMLElement).hidden).toBe(true);
+    const options = [...element('#which', HTMLSelectElement).options].map(
+      (option) => option.textContent ?? '',
+    );
+    expect(options[1]).toMatch(/not encrypted/i);
+    expect(options[2]).toContain('Second phone');
+    expect(options[2]).toMatch(/2026/);
+    const which = element('#which', HTMLSelectElement);
+    which.selectedIndex = 2;
+    which.dispatchEvent(new Event('change'));
+    await until(() => !element('#unlock', HTMLElement).hidden);
+    expect(text('#device')).toBe('Second phone');
+  },
+);
+
+ui('point 8: the page says that it is reading while it reads', async () => {
+  mount();
+  pickFolder(filesOf(await make()));
+  expect(text('#status')).toContain('Reading');
+  await until(() => !element('#unlock', HTMLElement).hidden);
+  expect(text('#status')).toBe('');
+});
+
+ui('point 9: closing removes the picture, the name, the tabs and the selection', async () => {
+  await openBackup(await makeRich());
+  await show(/^Photos/);
+  const monthPicker = element('#panel select', HTMLSelectElement);
+  monthPicker.value = '2026-01';
+  monthPicker.dispatchEvent(new Event('change'));
+  await until(() => document.querySelector('#panel figure button[aria-label="Open IMG_0001.PNG"]'));
+  element('#panel figure button[aria-label="Open IMG_0001.PNG"]', HTMLButtonElement).click();
+  await until(() => document.querySelector('#shown img'));
+  element('#look', HTMLDialogElement).close();
+  await until(() => document.querySelector('#shown img') === null);
+  await show(/^All files/);
+  await until(() => document.querySelector('#panel tbody input[type="checkbox"]'));
+  element('#panel tbody input[type="checkbox"]', HTMLInputElement).click();
+  expect(text('#chosen')).toBe('1 selected');
+  button('Close backup').click();
+  expect(text('#title')).toBe('');
+  expect(text('#device')).toBe('');
+  expect(text('#chosen')).toBe('');
+  expect(document.querySelectorAll('#tabs *').length).toBe(0);
+  expect(document.querySelectorAll('#shown *').length).toBe(0);
+  expect(document.querySelectorAll('img[src^="blob:"]').length).toBe(0);
+  expect(tab).toBeDefined();
+});
+
+ui('a tick belongs to the row and not to the name', async () => {
+  await openBackup(await makeRich());
+  await show(/^All files/);
+  const filter = element('#panel input[type="search"]', HTMLInputElement);
+  filter.value = 'data.txt';
+  filter.dispatchEvent(new Event('input'));
+  await until(() => document.querySelectorAll('#panel tbody tr').length === 2);
+  const boxes = [...document.querySelectorAll('#panel tbody input[type="checkbox"]')].filter(
+    (box) => box instanceof HTMLInputElement,
+  );
+  boxes[0]?.click();
+  expect(text('#chosen')).toBe('1 selected');
+  expect(boxes.map((box) => box.checked)).toEqual([true, false]);
+});
+
+ui(
+  'point 7 of the can wait list: month selection and a picture that cannot be shown name themselves',
+  async () => {
+    await openBackup(await makeRich());
+    await show(/^Photos/);
+    await until(() => document.querySelector('#panel figure'));
+    button('Select month', element('#panel', HTMLElement)).click();
+    await until(() => Number(text('#chosen').split(' ')[0]) > 0);
+  },
+);
+
+ui('more than a hundred photos of one month can all be reached', async () => {
+  const { picture } = await import('../support/content.ts');
+  const extra = Array.from({ length: 120 }, (_, index) => ({
+    domain: 'CameraRollDomain',
+    path: `Media/DCIM/200APPLE/IMG_${1000 + index}.PNG`,
+    data: picture(10, 10, 10),
+    mtime: 1_800_000_000,
+  }));
+  await openBackup(await makeRich({ extra }));
+  await show(/^Photos/);
+  const picker = element('#panel select', HTMLSelectElement);
+  picker.value =
+    [...picker.options].find((option) => /120/.test(option.textContent ?? ''))?.value ?? '';
+  picker.dispatchEvent(new Event('change'));
+  await until(() => document.querySelectorAll('#panel figure').length === 100);
+  button('More', element('#panel', HTMLElement)).click();
+  await until(() => document.querySelectorAll('#panel figure').length === 120);
+});

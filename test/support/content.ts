@@ -9,7 +9,7 @@ const hostileName = '"><svg onload="window.pwned=3">.txt';
 const hostileSvg =
   '<svg xmlns="http://www.w3.org/2000/svg" onload="window.pwned=4"><script>window.pwned=5</script></svg>';
 
-function database(sqlite3: Sqlite3Static, statements: readonly string[]): Uint8Array {
+export function database(sqlite3: Sqlite3Static, statements: readonly string[]): Uint8Array {
   const db = new sqlite3.oo1.DB(':memory:', 'c');
   try {
     for (const statement of statements) {
@@ -21,7 +21,7 @@ function database(sqlite3: Sqlite3Static, statements: readonly string[]): Uint8A
   }
 }
 
-function quoted(value: string): string {
+export function quoted(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
@@ -37,7 +37,7 @@ function crc(bytes: Uint8Array): number {
 }
 
 /** A small picture without compression, so that a browser can draw it. */
-function picture(red: number, green: number, blue: number): Uint8Array {
+export function picture(red: number, green: number, blue: number): Uint8Array {
   const width = 8;
   const raw = new Uint8Array((width * 3 + 1) * width);
   for (let row = 0; row < width; row += 1) {
@@ -91,7 +91,7 @@ function picture(red: number, green: number, blue: number): Uint8Array {
   return out;
 }
 
-async function gzip(bytes: Uint8Array): Promise<Uint8Array> {
+export async function gzip(bytes: Uint8Array): Promise<Uint8Array> {
   const stream = new Blob([Uint8Array.from(bytes)])
     .stream()
     .pipeThrough(new CompressionStream('gzip'));
@@ -114,7 +114,7 @@ function field(number: number, data: Uint8Array): number[] {
 }
 
 /** The body of a note: a document that holds a note that holds the text. */
-function noteBody(text: string): Uint8Array {
+export function noteBody(text: string): Uint8Array {
   const note = Uint8Array.from(field(2, encoder.encode(text)));
   const document = Uint8Array.from([(2 << 3) | 0, 0, ...field(3, note)]);
   return Uint8Array.from(field(2, document));

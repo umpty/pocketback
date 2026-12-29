@@ -5,7 +5,7 @@ import { asSource, bytesOf, make, secret } from './support.ts';
 test('the page talks to the worker: inspect, open, read, save and a failure with its reason', async () => {
   const client = new Client();
   const folder = await make();
-  const info = await client.call('inspect', [[...asSource(folder)]]);
+  const info = await client.inspect([...asSource(folder)]);
   expect(info.name).toBe('iPhone of A.');
   const stages: string[] = [];
   const summary = await client.call('open', [bytesOf(secret)], {
@@ -36,7 +36,7 @@ test('the page talks to the worker: inspect, open, read, save and a failure with
 test('a sink that fails ends the call with an error', async () => {
   const client = new Client();
   const folder = await make();
-  await client.call('inspect', [[...asSource(folder)]]);
+  await client.inspect([...asSource(folder)]);
   await client.call('open', [bytesOf(secret)]);
   const list = await client.call('list', ['readme', 0, 10]);
   await expect(
@@ -52,7 +52,7 @@ test('a sink that fails ends the call with an error', async () => {
 test('stopping the worker ends what is waiting, and a wrong password has its reason', async () => {
   const client = new Client();
   const folder = await make();
-  await client.call('inspect', [[...asSource(folder)]]);
+  await client.inspect([...asSource(folder)]);
   await expect(client.call('open', [bytesOf('wrong')])).rejects.toMatchObject({
     reason: 'wrong-password',
   });

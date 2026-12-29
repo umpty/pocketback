@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import init from '@sqlite.org/sqlite-wasm';
 import { sample } from '../support/content.ts';
 import { type Folder, type Item, makeBackup, type Options } from '../support/maker.ts';
+import { rich } from '../support/rich.ts';
 
 const home = '/tmp/umpty-pocketback';
 
@@ -59,6 +60,7 @@ export async function makeAll(only?: readonly string[]): Promise<Made> {
   ];
   const variants: Record<string, Options> = {
     good: { ...base, items },
+    rich: { ...base, items: await rich(sqlite3) },
     flawed: { ...base, items: flawed },
     old: { ...base, oldKeys: true, items, system: '9.3' },
     plain: { ...base, encrypted: false, items },

@@ -13,8 +13,8 @@
     <meta property="og:type" content="website">
     <meta property="og:title" content="pocketback">
     <meta property="og:description" content="Open your own encrypted iPhone backup in the browser and read or save what is in it">
-    <meta property="og:url" content="https://umpty.github.io/pocketback/">
-    <link rel="canonical" href="https://umpty.github.io/pocketback/">
+    <meta property="og:url" content="https://umpty.org/pocketback/">
+    <link rel="canonical" href="https://umpty.org/pocketback/">
     <link rel="icon" type="image/svg+xml" href="./.github/logo.svg">
     <link rel="stylesheet" href="./src/tokens.css">
     <link rel="stylesheet" href="./src/base.css">
@@ -38,15 +38,17 @@
           <span>Choose backup folder</span>
           <input id="folder" type="file" webkitdirectory>
         </label>
+        <p>Backups are in MobileSync/Backup, in Library on a Mac and in AppData on Windows. Copy the folder first if the browser refuses it.</p>
+        <p>The browser will say upload. Nothing leaves this computer.</p>
       </section>
+      <label id="choice" hidden>
+        <span>Backup</span>
+        <select id="which"></select>
+      </label>
       <p id="problem" role="alert" hidden></p>
       <section id="unlock" aria-label="Backup" hidden>
         <h2><span id="device">iPhone</span></h2>
         <dl id="facts"></dl>
-        <label id="choice" hidden>
-          <span>Backup</span>
-          <select id="which"></select>
-        </label>
         <form id="form">
           <label for="password">Password</label>
           <input id="password" type="password" autocomplete="current-password" spellcheck="false" required>

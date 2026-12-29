@@ -2,7 +2,7 @@
 
 ## Context
 
-The user picks a folder with `<input type="file" webkitdirectory>`. The browser lists the files of the backup (around a hundred thousand) and hands out read only `File` objects. The page talks to nothing else: no server, no storage, no network.
+The user picks a folder with `<input type="file" webkitdirectory>`. The browser lists the files of the backup (around a hundred thousand) and hands out read only `File` objects. The page talks to nothing else: no server, no storage, no network. The page keeps the files and gives the worker one when it asks for it by name, so the worker never holds a handle on all of them.
 
 ## Components
 
@@ -31,7 +31,7 @@ Nothing is stored. The backup format is Apple's: `Manifest.plist` (key list and 
 
 1. Choose: files are grouped by backup, the main files are read without a password, the device is shown.
 2. Open: the password is sent to the worker as bytes and wiped there. The key is made, class keys are opened (none opens means a wrong password), the file list is decrypted straight into the memory of SQLite and indexed into a table of entries with their state: fine, missing, damaged entry, closed class.
-3. Browse: each tab loads its data when first shown. A database is decrypted, merged with its log and opened once.
+3. Browse: each tab loads its data when first shown. A database is decrypted, merged with its log (a log that cannot be used is named and the database opens without it) and opened once. The databases are let go when another tab is shown, so memory holds what is on the screen.
 4. Check: in the background the end of every file is decrypted, which shows a damaged file or a wrong key. The Report counts and names what failed.
 5. Save: the page asks where to save (a click is needed), the worker decrypts piece by piece into the chosen file. An archive is the same with a zip writer in between.
 

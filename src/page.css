@@ -103,7 +103,7 @@ button:disabled {
 .pick {
   display: grid;
   place-items: center;
-  min-block-size: 40svh;
+  min-block-size: 10rem;
   padding: var(--space-4);
   border: var(--border-thick) solid var(--accent);
   background: var(--accent);
@@ -439,7 +439,48 @@ dialog::backdrop {
   margin-block-start: var(--space-4);
 }
 
+#start:not([hidden]) {
+  display: grid;
+  gap: var(--space-3);
+  max-inline-size: 44rem;
+}
+
+#start > p {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+[data-part="bar"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+[data-part="lines"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+[data-part="chats"] button[aria-current="true"] {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+[data-part="back"] {
+  display: none;
+}
+
 @media (--narrow) {
+  [data-part="split"][data-view="list"] > div,
+  [data-part="split"][data-view="thread"] > [data-part="chats"] {
+    display: none;
+  }
+
+  [data-part="split"][data-view="thread"] [data-part="back"] {
+    display: inline-block;
+    margin-block-end: var(--space-2);
+  }
+
   thead {
     position: absolute;
     inline-size: 1px;

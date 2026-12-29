@@ -1,9 +1,9 @@
 import { type Client, Failed, Stopped } from './client.ts';
 import { find, make } from './dom.ts';
-import { bytes, count, month, when } from './format.ts';
+import { bytes, count, day, month, when } from './format.ts';
 import { isCancel, TooLarge, target } from './save.ts';
-import type { Summary } from './session.ts';
-import type { Entry, Photo, Section } from './views.ts';
+import { describeCounts, type Summary } from './session.ts';
+import type { Entry, Message, Photo, Section } from './views.ts';
 
 export type Context = {
   readonly client: Client;
@@ -22,6 +22,7 @@ const chosen = new Map<number, string>();
 const pageSize = 100;
 let selecting: (() => void) | undefined;
 let urls: string[] = [];
+let previewUrls: string[] = [];
 
 /** At most a few pictures are read at once, so that a screen of large photos does not fill the memory. */
 function limit(most: number): { wait: () => Promise<void>; free: () => void } {
@@ -67,10 +68,38 @@ function forget(): void {
   urls = [];
 }
 
-function blobUrl(data: Uint8Array<ArrayBuffer>, type: string): string {
+function forgetPreview(): void {
+  for (const url of previewUrls) {
+    URL.revokeObjectURL(url);
+  }
+  previewUrls = [];
+}
+
+function blobUrl(
+  data: Uint8Array<ArrayBuffer>,
+  type: string,
+  bucket: 'panel' | 'preview' = 'panel',
+): string {
   const url = URL.createObjectURL(new Blob([data], { type }));
-  urls.push(url);
+  (bucket === 'panel' ? urls : previewUrls).push(url);
   return url;
+}
+
+/** Removes everything of a backup from the page: pictures, selection, tabs. */
+export function clearPanels(): void {
+  forget();
+  forgetPreview();
+  chosen.clear();
+  selecting = undefined;
+  for (const id of ['#tabs', '#panel', '#shown']) {
+    document.querySelector(id)?.replaceChildren();
+  }
+  find('#chosen', HTMLOutputElement).value = '';
+  find('#selection', HTMLElement).hidden = true;
+  const dialog = find('#look', HTMLDialogElement);
+  if (dialog.open) {
+    dialog.close();
+  }
 }
 
 function note(text: string): HTMLElement {
@@ -108,7 +137,11 @@ function pick(row: number, name: string, box: HTMLInputElement): void {
 }
 
 function checkbox(row: number, name: string): HTMLInputElement {
-  const box = make('input', { type: 'checkbox', 'aria-label': `Select ${name}` });
+  const box = make('input', {
+    type: 'checkbox',
+    'aria-label': `Select ${name}`,
+    'data-row': String(row),
+  });
   box.checked = chosen.has(row);
   box.addEventListener('change', () => pick(row, name, box));
   return box;
@@ -213,10 +246,23 @@ async function look(context: Context, row: number, name: string): Promise<void> 
         make('p', { role: 'status' }, `${name} cannot be shown here. Save it to open it.`),
       );
     } else if (preview.kind === 'image') {
-      shown.replaceChildren(make('img', { src: blobUrl(preview.bytes, preview.type), alt: name }));
+      const picture = make('img', {
+        src: blobUrl(preview.bytes, preview.type, 'preview'),
+        alt: name,
+      });
+      picture.addEventListener('error', () =>
+        shown.replaceChildren(
+          make(
+            'p',
+            { role: 'status' },
+            `${name} cannot be shown by this browser. Save it to open it.`,
+          ),
+        ),
+      );
+      shown.replaceChildren(picture);
     } else if (preview.kind === 'audio') {
       shown.replaceChildren(
-        make('audio', { controls: true, src: blobUrl(preview.bytes, preview.type) }),
+        make('audio', { controls: true, src: blobUrl(preview.bytes, preview.type, 'preview') }),
       );
     } else {
       shown.replaceChildren(make('pre', {}, new TextDecoder().decode(preview.bytes)));
@@ -314,13 +360,21 @@ async function photosPanel(panel: HTMLElement, context: Context): Promise<void> 
       checkbox(photo.row, photo.name),
     );
   };
+  let asked = 0;
   const load = async (): Promise<void> => {
-    const month = picker.value;
-    const list = await context.client.call('photos', [month, offset, pageSize]);
+    const chosenMonth = picker.value;
+    asked += 1;
+    const mine = asked;
+    more.disabled = true;
+    const list = await context.client.call('photos', [chosenMonth, offset, pageSize]);
+    if (mine !== asked) {
+      return;
+    }
     grid.append(...list.map(tile));
     offset += list.length;
-    const total = months.find((entry) => entry.month === month)?.count ?? 0;
+    const total = months.find((entry) => entry.month === chosenMonth)?.count ?? 0;
     more.hidden = offset >= total;
+    more.disabled = false;
   };
   picker.addEventListener('change', () => {
     forget();
@@ -328,7 +382,29 @@ async function photosPanel(panel: HTMLElement, context: Context): Promise<void> 
     offset = 0;
     guard(context, load());
   });
-  panel.replaceChildren(picker, grid, more);
+  const everything = button('Select month', () =>
+    guard(
+      context,
+      context.client.call('photoRows', [picker.value]).then((found) => {
+        for (const entry of found) {
+          chosen.set(entry.row, entry.name);
+        }
+        for (const box of grid.querySelectorAll('input[type="checkbox"]')) {
+          if (box instanceof HTMLInputElement) {
+            box.checked = chosen.has(Number(box.dataset['row']));
+          }
+        }
+        updateSelection();
+      }),
+    ),
+  );
+  const counts = await context.client.call('photoCounts', []);
+  panel.replaceChildren(
+    note(describeCounts(counts)),
+    make('div', { 'data-part': 'bar' }, picker, everything),
+    grid,
+    more,
+  );
   await load();
 }
 
@@ -341,38 +417,45 @@ async function messagesPanel(panel: HTMLElement, context: Context): Promise<void
     }
     const list = make('ul', { 'data-part': 'chats' });
     const thread = make('div', { 'data-part': 'thread', tabindex: '0', 'aria-label': 'Messages' });
+    const split = make('div', { 'data-part': 'split', 'data-view': 'list' });
     let offset = 0;
-    let current = 0;
-    const more = button('More', () => guard(context, load(current)));
+    let current: number | undefined;
+    let asked = 0;
+    const more = button('More', () => guard(context, load(current ?? 0)));
+    more.hidden = true;
+    const back = button('Conversations', () => split.setAttribute('data-view', 'list'));
+    back.setAttribute('data-part', 'back');
+    const entries = new Map<number, HTMLButtonElement>();
     const load = async (chat: number): Promise<void> => {
       if (chat !== current) {
         current = chat;
         offset = 0;
         thread.replaceChildren();
+        more.hidden = true;
+        for (const [id, control] of entries) {
+          if (id === chat) {
+            control.setAttribute('aria-current', 'true');
+          } else {
+            control.removeAttribute('aria-current');
+          }
+        }
       }
+      asked += 1;
+      const mine = asked;
+      more.disabled = true;
       const page = await context.client.call('messages', [chat, offset, pageSize]);
-      section(page, thread, (messages) => {
+      if (mine !== asked || chat !== current) {
+        return;
+      }
+      section(page, thread, (shown) => {
         thread.append(
-          ...messages.map((message) =>
-            make(
-              'p',
-              { 'data-mine': message.mine ? 'yes' : 'no' },
-              make('time', {}, when(message.when)),
-              message.text === ''
-                ? message.unread
-                  ? 'Text in a form this page does not read'
-                  : message.attachments > 0
-                    ? 'Attachment'
-                    : ''
-                : message.text,
-              ...(message.text !== '' && message.attachments > 0
-                ? [make('small', {}, ' Attachment')]
-                : []),
-            ),
+          ...shown.messages.map((message) =>
+            line(message, context, value.chats.find((item) => item.id === chat)?.group === true),
           ),
         );
-        offset += messages.length;
-        more.hidden = messages.length < pageSize;
+        offset += shown.messages.length;
+        more.hidden = !shown.more;
+        more.disabled = false;
       });
     };
     for (const chat of value.chats) {
@@ -383,29 +466,72 @@ async function messagesPanel(panel: HTMLElement, context: Context): Promise<void
         make(
           'small',
           {},
-          `${count(chat.count)} messages ${chat.last === null ? '' : when(chat.last)}`.trim(),
+          `${count(chat.count)} ${chat.count === 1 ? 'message' : 'messages'} ${chat.last === null ? '' : when(chat.last)}`.trim(),
         ),
       );
-      entry.addEventListener('click', () => guard(context, load(chat.id)));
+      entries.set(chat.id, entry);
+      entry.addEventListener('click', () => {
+        split.setAttribute('data-view', 'thread');
+        guard(context, load(chat.id));
+      });
       list.append(make('li', {}, entry));
     }
-    panel.replaceChildren(
-      make('div', { 'data-part': 'split' }, list, make('div', {}, thread, more)),
-    );
+    split.append(list, make('div', {}, back, thread, more));
+    panel.replaceChildren(note(describeCounts(value.counts)), split);
     const first = value.chats[0];
     if (first !== undefined) {
+      entries.get(first.id)?.setAttribute('aria-current', 'true');
+      current = first.id;
       guard(context, load(first.id));
     }
   });
 }
 
+function line(message: Message, context: Context, group: boolean): HTMLElement {
+  const label =
+    message.sender !== '' && (group || message.mine) && group
+      ? [make('b', {}, message.sender)]
+      : [];
+  const attachments = message.attachments.map((item) =>
+    item.row === null
+      ? make('small', {}, `${item.name} is not in the backup`)
+      : button(`Open ${item.name}`, () => guard(context, look(context, item.row ?? 0, item.name))),
+  );
+  const body =
+    message.text === ''
+      ? message.unread
+        ? 'Text in a form this page does not read'
+        : message.attachments.length > 0
+          ? ''
+          : ''
+      : message.text;
+  return make(
+    'p',
+    { 'data-mine': message.mine ? 'yes' : 'no' },
+    make('time', {}, `${when(message.when)}${message.deleted ? ' deleted' : ''}`.trim()),
+    ...label,
+    body,
+    ...attachments,
+  );
+}
+
 async function contactsPanel(panel: HTMLElement, context: Context): Promise<void> {
-  section(await context.client.call('contacts', []), panel, (people) => {
-    if (people.length === 0) {
+  section(await context.client.call('contacts', []), panel, (value) => {
+    if (value.people.length === 0) {
       panel.replaceChildren(note('No contacts'));
       return;
     }
+    const more = (person: (typeof value.people)[number]): string =>
+      [
+        person.birthday === null ? '' : `Birthday ${day(person.birthday)}`,
+        ...person.urls,
+        ...person.addresses,
+        person.note,
+      ]
+        .filter((part) => part !== '')
+        .join('\n');
     panel.replaceChildren(
+      note(describeCounts(value.counts)),
       make(
         'table',
         {},
@@ -418,18 +544,20 @@ async function contactsPanel(panel: HTMLElement, context: Context): Promise<void
             make('th', { scope: 'col' }, 'Name'),
             make('th', { scope: 'col' }, 'Phone'),
             make('th', { scope: 'col' }, 'Email'),
+            make('th', { scope: 'col' }, 'More'),
           ),
         ),
         make(
           'tbody',
           {},
-          ...people.map((person) =>
+          ...value.people.map((person) =>
             make(
               'tr',
               {},
               make('th', { scope: 'row' }, person.name),
               make('td', {}, person.phones.join(', ')),
               make('td', {}, person.emails.join(', ')),
+              make('td', { 'data-part': 'lines' }, more(person)),
             ),
           ),
         ),
@@ -451,7 +579,7 @@ async function notesPanel(panel: HTMLElement, context: Context): Promise<void> {
         'button',
         { type: 'button' },
         make('span', {}, entry.title),
-        make('small', {}, when(entry.changed)),
+        make('small', {}, entry.locked ? 'Locked' : when(entry.changed)),
       );
       open.addEventListener('click', () => {
         guard(
@@ -554,11 +682,17 @@ async function filesPanel(panel: HTMLElement, context: Context): Promise<void> {
       ),
     );
   };
+  let asked = 0;
   const load = async (): Promise<void> => {
+    asked += 1;
+    const mine = asked;
     const result = await context.client.call('list', [filter.value, page * pageSize, pageSize]);
+    if (mine !== asked) {
+      return;
+    }
     body.replaceChildren(...result.entries.map(row));
     last = Math.max(0, Math.ceil(result.total / pageSize) - 1);
-    total.value = `${count(result.total)} files`;
+    total.value = `${count(result.total)} ${result.total === 1 ? 'file' : 'files'}`;
     previous.disabled = page === 0;
     next.disabled = page >= last;
   };
@@ -577,9 +711,7 @@ async function filesPanel(panel: HTMLElement, context: Context): Promise<void> {
   selecting = () => {
     for (const box of body.querySelectorAll('input[type="checkbox"]')) {
       if (box instanceof HTMLInputElement) {
-        const name = box.getAttribute('aria-label') ?? '';
-        const found = [...chosen.values()].some((value) => `Select ${value}` === name);
-        box.checked = found;
+        box.checked = chosen.has(Number(box.dataset['row']));
       }
     }
   };
@@ -619,9 +751,6 @@ async function reportPanel(panel: HTMLElement, context: Context): Promise<void> 
         `${count(report.checked)} of ${count(report.total)} files checked`,
       ),
     ];
-    if (report.groups.length === 0 && report.done) {
-      parts.push(note('Every file was read to its end and decrypts'));
-    }
     for (const group of report.groups) {
       parts.push(
         make('h2', {}, `${group.kind}: ${count(group.count)}`),
@@ -638,16 +767,25 @@ async function reportPanel(panel: HTMLElement, context: Context): Promise<void> 
       );
     }
     panel.replaceChildren(...parts);
+    if (!report.done) {
+      setTimeout(() => {
+        if (panel.isConnected) {
+          guard(context, render());
+        }
+      }, 1500);
+    }
   };
   await render();
 }
 
 /** The screens, one tab each. A tab loads when it is first shown, so a large backup opens at once. */
 export function panels(context: Context): void {
-  chosen.clear();
-  forget();
-  selecting = undefined;
+  clearPanels();
   const { summary } = context;
+  find('#look', HTMLDialogElement).onclose = () => {
+    find('#shown', HTMLElement).replaceChildren();
+    forgetPreview();
+  };
   const tabs: Tab[] = [
     { id: 'photos', label: `Photos ${count(summary.photos)}`, render: photosPanel },
     { id: 'messages', label: 'Messages', render: messagesPanel },
@@ -686,6 +824,7 @@ export function panels(context: Context): void {
     panel.replaceChildren(view);
     reading(view);
     try {
+      await context.client.call('trim', []);
       await tab.render(view, context);
     } catch (error) {
       view.replaceChildren(
@@ -701,6 +840,11 @@ export function panels(context: Context): void {
     const active = document.activeElement;
     const at = active instanceof HTMLButtonElement ? buttons.indexOf(active) : -1;
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (event.key === 'Home' || event.key === 'End') {
+      const edge = event.key === 'Home' ? buttons[0] : buttons[buttons.length - 1];
+      edge?.focus();
+      edge?.click();
+    }
     if (step !== 0 && at >= 0) {
       const target = buttons[(at + step + buttons.length) % buttons.length];
       target?.focus();
@@ -738,7 +882,7 @@ export function panels(context: Context): void {
   void context.client.call('contacts', []).then((result) => {
     const control = buttons[2];
     if (control !== undefined && result.status === 'ok') {
-      control.textContent = `Contacts ${count(result.value.length)}`;
+      control.textContent = `Contacts ${count(result.value.people.length)}`;
     }
   }, ignore);
   void context.client.call('notes', []).then((result) => {

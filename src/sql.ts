@@ -31,6 +31,11 @@ function unreadable(error: unknown): never {
 }
 
 function attach(sqlite3: Sqlite3Static, pointer: number, size: number): Database {
+  const heap = sqlite3.wasm.heap8u();
+  if (size > 19 && heap[pointer + 18] === 2 && heap[pointer + 19] === 2) {
+    heap[pointer + 18] = 1;
+    heap[pointer + 19] = 1;
+  }
   const db = new sqlite3.oo1.DB(':memory:', 'c');
   try {
     const code = sqlite3.capi.sqlite3_deserialize(db, 'main', pointer, size, size, readOnlyFlags);
@@ -76,14 +81,24 @@ export async function openPieces(
   return attach(sqlite3, pointer, size);
 }
 
-/** Opens a database with the changes that its write ahead log holds. Returns how many pages of the log were used. */
+/** Opens a database with the changes that its write ahead log holds. A log that cannot be used is named, and the database opens without it. */
 export function openImage(
   sqlite3: Sqlite3Static,
   image: Uint8Array,
   log: Uint8Array | undefined,
-): { db: Database; frames: number } {
-  const merged =
-    log === undefined || log.length === 0 ? { image, frames: 0 } : mergeWal(image, log);
+): { db: Database; frames: number; warning: string | undefined } {
+  let merged: { image: Uint8Array; frames: number } = { image, frames: 0 };
+  let warning: string | undefined;
+  if (log !== undefined && log.length > 0) {
+    try {
+      merged = mergeWal(image, log);
+    } catch (error) {
+      if (error instanceof BackupError && error.reason === 'too-large') {
+        throw error;
+      }
+      warning = 'The log of this database cannot be used, so its newest rows may be missing.';
+    }
+  }
   if (merged.image.length > largestDatabase) {
     throw new BackupError(
       'too-large',
@@ -91,5 +106,5 @@ export function openImage(
     );
   }
   const pointer = sqlite3.wasm.allocFromTypedArray(merged.image);
-  return { db: attach(sqlite3, pointer, merged.image.length), frames: merged.frames };
+  return { db: attach(sqlite3, pointer, merged.image.length), frames: merged.frames, warning };
 }
