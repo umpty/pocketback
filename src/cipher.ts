@@ -12,20 +12,23 @@ export type ClassKeys = {
 };
 
 async function derive(
-  password: Uint8Array,
+  secret: Uint8Array,
   salt: Uint8Array,
   rounds: number,
   hash: 'SHA-1' | 'SHA-256',
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const base = await crypto.subtle.importKey('raw', plain(password), 'PBKDF2', false, [
-    'deriveBits',
-  ]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', hash, salt: plain(salt), iterations: rounds },
-    base,
-    256,
-  );
-  return new Uint8Array(bits);
+  const copy = plain(secret);
+  try {
+    const base = await crypto.subtle.importKey('raw', copy, 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', hash, salt: plain(salt), iterations: rounds },
+      base,
+      256,
+    );
+    return new Uint8Array(bits);
+  } finally {
+    copy.fill(0);
+  }
 }
 
 /** Turns the password into the key that wraps the class keys. The password bytes are wiped when it is done. */

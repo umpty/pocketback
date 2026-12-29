@@ -40,6 +40,7 @@ function attach(sqlite3: Sqlite3Static, pointer: number, size: number): Database
       return unreadable(new Error(`code ${code}`));
     }
     db.exec('pragma temp_store = memory');
+    db.exec('pragma trusted_schema = off');
     return db;
   } catch (error) {
     db.close();

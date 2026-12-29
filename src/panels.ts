@@ -23,6 +23,29 @@ const pageSize = 100;
 let selecting: (() => void) | undefined;
 let urls: string[] = [];
 
+/** At most a few pictures are read at once, so that a screen of large photos does not fill the memory. */
+function limit(most: number): { wait: () => Promise<void>; free: () => void } {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return {
+    wait: async () => {
+      if (running < most) {
+        running += 1;
+        return;
+      }
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    },
+    free: () => {
+      const next = waiting.shift();
+      if (next === undefined) {
+        running -= 1;
+      } else {
+        next();
+      }
+    },
+  };
+}
+
 /** The page was closed while a count was still on its way. */
 function ignore(): void {}
 
@@ -219,6 +242,7 @@ function button(label: string, run: () => void): HTMLButtonElement {
 }
 
 async function photosPanel(panel: HTMLElement, context: Context): Promise<void> {
+  const slot = limit(3);
   const months = await context.client.call('months', []);
   if (months.length === 0) {
     panel.replaceChildren(note('Not in this backup'));
@@ -251,14 +275,20 @@ async function photosPanel(panel: HTMLElement, context: Context): Promise<void> 
     { rootMargin: '200px' },
   );
   const thumb = async (picture: HTMLImageElement, row: number): Promise<void> => {
+    await slot.wait();
     try {
       const preview = await context.client.call('preview', [row]);
       if (preview?.kind === 'image') {
         picture.src = blobUrl(preview.bytes, preview.type);
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof Stopped) {
+        return;
+      }
       picture.alt = 'Cannot be read';
       picture.dataset['state'] = 'error';
+    } finally {
+      slot.free();
     }
   };
   const tile = (photo: Photo): HTMLElement => {

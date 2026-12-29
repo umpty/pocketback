@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { archivePath, fileName, printable, readable } from '../../src/safe.ts';
+import { blobOnly } from '../../src/trusted.ts';
 
 test('invisible and direction changing characters are written out', () => {
   expect(printable('a\u202eb\u0007c\u200bd')).toBe('a\\u{202e}b\\u{7}c\\u{200b}d');
@@ -20,4 +21,10 @@ test('a name never holds a folder, a hidden start or what systems refuse', () =>
 test('a path in an archive cannot climb out of it', () => {
   expect(archivePath('Domain', '../../x/./y\\z')).toBe('Domain/x/y_z');
   expect(archivePath('Domain', '/abs/path')).toBe('Domain/abs/path');
+});
+
+test('only a blob address may start a script', () => {
+  expect(blobOnly('blob:http://localhost/1234')).toBe('blob:http://localhost/1234');
+  expect(() => blobOnly('https://example.invalid/x.js')).toThrow(TypeError);
+  expect(() => blobOnly('data:text/javascript,1')).toThrow(TypeError);
 });

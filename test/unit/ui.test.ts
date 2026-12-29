@@ -134,8 +134,8 @@ ui('a folder with two backups lets the user choose one', async () => {
 ui('the tabs show counts, photos by month, and a photo opens in a preview', async () => {
   await openBackup();
   await until(() => /Messages 2/.test(tab(/^Messages/).textContent ?? ''));
-  expect(tab(/^Contacts/).textContent).toBe('Contacts 3');
-  expect(tab(/^Notes/).textContent).toBe('Notes 2');
+  await until(() => tab(/^Contacts/).textContent === 'Contacts 3');
+  await until(() => tab(/^Notes/).textContent === 'Notes 2');
   await until(() => document.querySelectorAll('#panel figure').length > 0);
   const months = element('#panel select', HTMLSelectElement);
   expect(months.options).toHaveLength(3);
@@ -327,4 +327,50 @@ ui('a save that fails says so and a refused picker leaves no message', async () 
   button('Save', element('#panel tbody', HTMLElement)).click();
   await until(() => !element('#problem', HTMLElement).hidden);
   expect(text('#problem')).toContain('could not be saved');
+});
+
+ui(
+  'parts that are not in the backup say so, and a part that is damaged says that instead',
+  async () => {
+    const { makeBackup } = await import('../support/maker.ts');
+    const { sqlite3 } = await import('./support.ts');
+    const folder = await makeBackup(await sqlite3(), {
+      password: secret,
+      first: 10,
+      second: 10,
+      items: [
+        { domain: 'AppDomain-x', path: 'readme.txt', data: new TextEncoder().encode('x') },
+        {
+          domain: 'HomeDomain',
+          path: 'Library/SMS/sms.db',
+          data: new TextEncoder().encode('not a database '.repeat(300)),
+        },
+      ],
+    });
+    await openBackup(folder);
+    await until(() => /Not in this backup/.test(text('#panel')));
+    for (const name of [/^Contacts/, /^Notes/, /^Voice/]) {
+      await show(name);
+      expect(text('#panel')).toBe('Not in this backup');
+    }
+    await show(/^Messages/);
+    expect(document.querySelector('#panel [data-state="error"]')).not.toBeNull();
+    await show(/^Report/);
+    expect(text('#panel')).toContain('files checked');
+    await show(/^All files/);
+    const filter = element('#panel input[type="search"]', HTMLInputElement);
+    filter.value = 'nothing like this';
+    filter.dispatchEvent(new Event('input'));
+    await until(() => text('#panel output') === '0 files');
+    expect(button('Previous', element('#panel', HTMLElement)).disabled).toBe(true);
+    button('Close backup').click();
+    expect(element('#view', HTMLElement).hidden).toBe(true);
+  },
+);
+
+ui('a backup that is not finished is shown as such before the password', async () => {
+  mount();
+  pickFolder(filesOf(await make({ finished: false })));
+  await until(() => !element('#unlock', HTMLElement).hidden);
+  expect(text('#facts')).toContain('Not finished');
 });
