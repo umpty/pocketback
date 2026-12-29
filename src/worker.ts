@@ -41,8 +41,6 @@ const api = {
 
 export type Api = typeof api;
 
-const handlers = new Map(Object.entries(api));
-
 const waiting = new Map<number, () => void>();
 const outstanding = new Map<number, number>();
 const ahead = 2;
@@ -69,13 +67,53 @@ addEventListener('message', (event) => {
       }
     },
   };
-  const handler: unknown =
-    typeof method === 'string' && Object.hasOwn(api, method) ? handlers.get(method) : undefined;
-  if (typeof handler !== 'function') {
+  /** Each call the page may make is named here, so that nothing else can be reached by a message. */
+  const call = (): Promise<unknown> | undefined => {
+    switch (method) {
+      case 'inspect':
+        return api.inspect(context, args[0]);
+      case 'open':
+        return api.open(context, args[0]);
+      case 'months':
+        return api.months(context);
+      case 'photos':
+        return api.photos(context, args[0], args[1], args[2]);
+      case 'chats':
+        return api.chats(context);
+      case 'messages':
+        return api.messages(context, args[0], args[1], args[2]);
+      case 'contacts':
+        return api.contacts(context);
+      case 'notes':
+        return api.notes(context);
+      case 'noteBody':
+        return api.noteBody(context, args[0]);
+      case 'recordings':
+        return api.recordings(context);
+      case 'list':
+        return api.list(context, args[0], args[1], args[2]);
+      case 'preview':
+        return api.preview(context, args[0]);
+      case 'save':
+        return api.save(context, args[0]);
+      case 'archive':
+        return api.archive(context, args[0]);
+      case 'check':
+        return api.check(context);
+      case 'report':
+        return api.report(context);
+      case 'close':
+        return api.close(context);
+      default:
+        return undefined;
+    }
+  };
+  const work = call();
+  if (work === undefined) {
     send({ id, failed: { reason: 'damaged', message: 'The page asked for something unknown.' } });
     return;
   }
-  Promise.resolve(Reflect.apply(handler, undefined, [context, ...args])).then(
+  work.then(
     (value) => send({ id, value }),
     (error: unknown) => {
       const known = error instanceof BackupError;

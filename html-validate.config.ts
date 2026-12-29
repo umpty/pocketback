@@ -83,8 +83,12 @@ function isStrict(content: string): boolean {
     directives.get('default-src')?.join() === "'none'" &&
     /^'(none|self)'$/.test(directives.get('base-uri')?.join() ?? '') &&
     directives.get('require-trusted-types-for')?.join() === "'script'" &&
-    ['script-src', 'script-src-elem', 'script-src-attr', 'worker-src'].every((name) =>
+    ['script-src', 'script-src-elem', 'script-src-attr'].every((name) =>
       (directives.get(name) ?? []).every((source) => scripts.test(source)),
+    ) &&
+    // A worker started from a blob has the policy of the page, which one started from a file does not.
+    (directives.get('worker-src') ?? []).every(
+      (source) => source === 'blob:' || scripts.test(source),
     ) &&
     [...directives.values()].every((sources) =>
       sources.every((source) => source !== '*' && !/^'unsafe-(inline|eval|hashes)'$/.test(source)),

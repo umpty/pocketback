@@ -16,7 +16,6 @@
 LICENSE
 Makefile
 biome.json
-html-validate.config.ts
 knip.config.ts
 outside.d.ts
 playwright.config.ts
