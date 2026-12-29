@@ -1,4 +1,4 @@
-import { Backup, examine, type Info, type Progress, states } from './backup.ts';
+import { Backup, examine, type Info, type Origin, type Progress, states } from './backup.ts';
 import { BackupError } from './problem.ts';
 import { archivePath, fileName, printable } from './safe.ts';
 import { first, rows, type Sqlite3Static } from './sql.ts';
@@ -6,6 +6,11 @@ import * as views from './views.ts';
 import { type ZipEntry, zip } from './zip.ts';
 
 export type Files = readonly (readonly [string, Blob])[];
+
+/** What the page tells the worker about the folder: every name, and the few small files that are needed at once. */
+export type Listing = { readonly names: readonly string[]; readonly eager: Files };
+
+export type Fetch = (path: string) => Promise<Blob | undefined>;
 export type Sink = (chunk: Uint8Array) => Promise<void>;
 
 export type Summary = {
@@ -82,7 +87,8 @@ function need(backup: Backup | undefined): Backup {
 export class Session {
   private backup: Backup | undefined;
   private readonly sqlite3: Sqlite3Static;
-  private source = new Map<string, Blob>();
+  private origin: Origin = new Map();
+  private readonly fetch: Fetch | undefined;
   private checked = 0;
   private done = false;
   private chatNotes: { unread: number } = { unread: 0 };
@@ -90,22 +96,29 @@ export class Session {
   private photoElsewhere = 0;
   private readonly parts = new Map<string, views.Counts>();
 
-  constructor(sqlite3: Sqlite3Static) {
+  constructor(sqlite3: Sqlite3Static, fetch?: Fetch) {
     this.sqlite3 = sqlite3;
+    this.fetch = fetch;
   }
 
-  private files(files: Files): Map<string, Blob> {
-    this.source = new Map(files);
-    return this.source;
+  private fromListing(listing: Listing): Origin {
+    const names = new Set(listing.names);
+    const eager = new Map(listing.eager);
+    const fetch = this.fetch;
+    return {
+      has: (path) => names.has(path),
+      get: async (path) => eager.get(path) ?? (fetch === undefined ? undefined : fetch(path)),
+    };
   }
 
-  async inspect(files: Files): Promise<Info> {
-    return examine(this.files(files));
+  async inspect(files: Files | Listing): Promise<Info> {
+    this.origin = 'names' in files ? this.fromListing(files) : new Map(files);
+    return examine(this.origin);
   }
 
   async open(password: Uint8Array, progress: Progress): Promise<Summary> {
     this.close();
-    const backup = await Backup.open(this.sqlite3, this.source, password, progress);
+    const backup = await Backup.open(this.sqlite3, this.origin, password, progress);
     this.backup = backup;
     const index = await views.indexPhotos(backup);
     this.photoElsewhere = index.elsewhere;

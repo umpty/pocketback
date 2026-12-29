@@ -14,7 +14,21 @@ import {
   type Sqlite3Static,
 } from './sql.ts';
 
-export type Source = ReadonlyMap<string, Blob>;
+/** Where the files of the backup come from: asked for one at a time, so that nothing holds more than is in use. */
+export type Source = {
+  has(path: string): boolean;
+  get(path: string): Promise<Blob | undefined>;
+};
+
+export type Origin = Source | ReadonlyMap<string, Blob>;
+
+function sourceOf(origin: Origin): Source {
+  if ('size' in origin) {
+    const map = origin;
+    return { has: (path) => map.has(path), get: (path) => Promise.resolve(map.get(path)) };
+  }
+  return origin;
+}
 
 export type Info = {
   readonly name: string;
@@ -49,7 +63,7 @@ async function plistOf(
   source: Source,
   name: string,
 ): Promise<ReadonlyMap<string, Value> | undefined> {
-  const blob = source.get(name);
+  const blob = await source.get(name);
   if (blob === undefined) {
     return undefined;
   }
@@ -78,7 +92,8 @@ function ensureKnown(version: string): void {
 }
 
 /** What can be read without the password. Fails on a folder that is no backup or that lacks its main files. */
-export async function examine(source: Source): Promise<Info> {
+export async function examine(origin: Origin): Promise<Info> {
+  const source = sourceOf(origin);
   if (!source.has('Manifest.plist') && !source.has('Manifest.db') && !source.has('Info.plist')) {
     throw new BackupError(
       'not-a-backup',
@@ -160,10 +175,11 @@ export class Backup {
 
   static async open(
     sqlite3: Sqlite3Static,
-    source: Source,
+    origin: Origin,
     password: Uint8Array,
     progress: Progress,
   ): Promise<Backup> {
+    const source = sourceOf(origin);
     const info = await examine(source);
     if (!info.encrypted) {
       throw new BackupError(
@@ -201,7 +217,7 @@ export class Backup {
       );
     });
     progress('manifest');
-    const blob = source.get('Manifest.db') ?? missing('Manifest.db');
+    const blob = (await source.get('Manifest.db')) ?? missing('Manifest.db');
     const size = await plainSize(blob, key);
     const db = await openPieces(sqlite3, decrypted(blob, key, size), size);
     const backup = new Backup(info, db, sqlite3, source, keys, locked);
@@ -268,7 +284,7 @@ export class Backup {
       const record = readRecord(blob);
       const closed = record.wrappedKey !== undefined && !this.wrapping.has(record.protectionClass);
       const empty = record.wrappedKey === undefined && record.size > 0;
-      const present = this.fileOf(id) !== undefined;
+      const present = this.hasFile(id);
       const state = empty
         ? states.record
         : closed
@@ -287,8 +303,12 @@ export class Backup {
     }
   }
 
-  fileOf(id: string): Blob | undefined {
-    return this.source.get(`${id.slice(0, 2)}/${id}`) ?? this.source.get(id);
+  private hasFile(id: string): boolean {
+    return this.source.has(`${id.slice(0, 2)}/${id}`) || this.source.has(id);
+  }
+
+  private async fileOf(id: string): Promise<Blob | undefined> {
+    return (await this.source.get(`${id.slice(0, 2)}/${id}`)) ?? this.source.get(id);
   }
 
   /** Starts reading one file. Fails with a message that names what is wrong when the file cannot be read. */
@@ -310,7 +330,7 @@ export class Backup {
     if (state !== states.fine) {
       throw new BackupError('damaged', this.explain(state));
     }
-    const blob = this.fileOf(id);
+    const blob = await this.fileOf(id);
     const data = rows(this.manifest, 'select file from Files where fileID = ?', [id])[0]?.[0];
     const wrapped = data instanceof Uint8Array ? readRecord(data).wrappedKey : undefined;
     if (wrapped === undefined && recorded === 0) {

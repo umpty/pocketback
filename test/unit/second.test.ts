@@ -2,7 +2,9 @@ import { expect, test } from 'vitest';
 import { Session } from '../../src/session.ts';
 import { openImage } from '../../src/sql.ts';
 import { streamText } from '../../src/stream.ts';
+import { mergeWal } from '../../src/wal.ts';
 import { family, hugeText, longText, persian, typedStream } from '../support/rich.ts';
+import { makeWal } from '../support/wal-write.ts';
 import { asSource, bytesOf, make, makeRich, secret, sqlite3 } from './support.ts';
 
 async function opened(options: Parameters<typeof makeRich>[0] = {}): Promise<Session> {
@@ -220,7 +222,7 @@ test('point 5: recordings of an older iOS are in the list', async () => {
       .recordings()
       .map((entry) => entry.name)
       .sort(),
-  ).toEqual(['20261201 090000.m4a', 'old.m4a']);
+  ).toEqual(['20261201 090000.m4a', 'memo.caf', 'old.m4a']);
   session.close();
 });
 
@@ -265,4 +267,64 @@ test('the contacts of the plain backup still list people with a name', async () 
   const result = await session.contacts();
   expect(result.status).toBe('ok');
   session.close();
+});
+
+test('the next page of a long conversation can be reached, the last one says that it is the last', async () => {
+  const session = await opened();
+  const { chats } = await chatsOf(session);
+  const bulk = chats.find((chat) => chat.title === '+31600000005')?.id ?? 0;
+  const first = await session.messages(bulk, 0, 100);
+  const third = await session.messages(bulk, 200, 100);
+  const seen = new Set<string>();
+  for (const offset of [0, 100, 200]) {
+    const page = await session.messages(bulk, offset, 100);
+    if (page.status !== 'ok') {
+      throw new Error('no page');
+    }
+    for (const message of page.value.messages) {
+      seen.add(message.text);
+    }
+  }
+  expect(first).toMatchObject({ status: 'ok', value: { more: true } });
+  expect(third).toMatchObject({ status: 'ok', value: { more: false } });
+  expect(seen.size).toBe(250);
+  session.close();
+});
+
+test('two entries with the same name go into an archive under two names', async () => {
+  const same = { domain: 'AppDomain-x', path: 'Documents/dup.txt' };
+  const session = await opened({
+    extra: [
+      { ...same, data: bytesOf('first'), rawId: 'a'.repeat(40) },
+      { ...same, data: bytesOf('second'), rawId: 'b'.repeat(40) },
+    ],
+  });
+  const { entries } = session.list('dup.txt', 0, 10);
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  const result = await session.archive(
+    entries.map((entry) => entry.row),
+    async (chunk) => {
+      parts.push(Uint8Array.from(chunk));
+    },
+  );
+  const text = new TextDecoder('latin1').decode(await new Blob(parts).arrayBuffer());
+  expect(result.written).toBe(2);
+  expect(text).toContain('AppDomain-x/Documents/dup.txt');
+  expect(text).toContain('AppDomain-x/Documents/dup.txt (2)');
+  session.close();
+});
+
+test('a log frame with the salts of another log is not applied', async () => {
+  const db = await sqlite3();
+  const base = new db.oo1.DB(':memory:', 'c');
+  base.exec('create table t (a); insert into t values (1)');
+  const older = db.capi.sqlite3_js_db_export(base);
+  base.exec('insert into t values (2)');
+  const newer = db.capi.sqlite3_js_db_export(base);
+  base.close();
+  const log = makeWal(older, newer);
+  expect(mergeWal(older, log).frames).toBeGreaterThan(0);
+  const spoiled = log.slice();
+  spoiled[32 + 8] = (spoiled[32 + 8] ?? 0) ^ 1;
+  expect(mergeWal(older, spoiled).frames).toBe(0);
 });

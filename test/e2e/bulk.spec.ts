@@ -12,25 +12,37 @@ test.skip(
   'a large backup is measured on request, with POCKETBACK_BULK=<number of files>',
 );
 
-/** The memory of this test process and everything it started, which holds the browser. */
-function resident(): number {
-  const list = execFileSync('ps', ['-axo', 'pid=,ppid=,rss='], { encoding: 'utf8' })
+/** The memory of this test process and everything it started, which holds the browser, and its largest members. */
+function resident(): { total: number; top: string[] } {
+  const list = execFileSync('ps', ['-axo', 'pid=,ppid=,rss=,args='], { encoding: 'utf8' })
     .trim()
     .split('\n')
-    .map((line) => line.trim().split(/\s+/).map(Number));
+    .map((line) => {
+      const [pid = '0', parent = '0', rss = '0', ...args] = line.trim().split(/\s+/);
+      return {
+        pid: Number(pid),
+        parent: Number(parent),
+        bytes: Number(rss) * 1024,
+        name: args
+          .join(' ')
+          .replace(/\/[^ ]*\//g, '')
+          .slice(0, 70),
+      };
+    });
   const mine = new Set([process.pid]);
   for (let again = 0; again < 8; again += 1) {
-    for (const [pid = 0, parent = 0] of list) {
-      if (mine.has(parent)) {
-        mine.add(pid);
+    for (const entry of list) {
+      if (mine.has(entry.parent)) {
+        mine.add(entry.pid);
       }
     }
   }
-  return (
-    list
-      .filter(([pid = 0]) => pid !== process.pid && mine.has(pid))
-      .reduce((sum, [, , rss = 0]) => sum + rss, 0) * 1024
-  );
+  const own = list.filter((entry) => entry.pid !== process.pid && mine.has(entry.pid));
+  const top = own
+    .sort((one, two) => two.bytes - one.bytes)
+    .slice(0, 4)
+    .map((entry) => `${Math.round(entry.bytes / 1e6)} MB ${entry.name}`);
+  return { total: own.reduce((sum, entry) => sum + entry.bytes, 0), top };
 }
 
 test(`a backup of ${count} files and ${messages} messages opens and answers`, async ({
@@ -40,8 +52,13 @@ test(`a backup of ${count} files and ${messages} messages opens and answers`, as
   test.setTimeout(900_000);
   const root = mkdtempSync(join('/tmp/umpty-pocketback-bulk', 'bulk-'));
   let peak = 0;
+  let largest: string[] = [];
   const sampler = setInterval(() => {
-    peak = Math.max(peak, resident());
+    const now = resident();
+    if (now.total > peak) {
+      peak = now.total;
+      largest = now.top;
+    }
   }, 500);
   try {
     mkdirSync(join(root, 'backup'));
@@ -73,6 +90,7 @@ test(`a backup of ${count} files and ${messages} messages opens and answers`, as
         pickedMs: picked - started,
         openedMs: opened,
         peakMB: Math.round(peak / 1e6),
+        largest,
       }),
     );
   } finally {

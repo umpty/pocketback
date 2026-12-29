@@ -102,7 +102,7 @@ export function run(connect: () => Client): void {
     const session = client;
     say('Reading the folder');
     try {
-      const info = await session.call('inspect', [chosen.files]);
+      const info = await session.inspect(chosen.files);
       say('');
       if (!info.encrypted) {
         unlock.hidden = true;
@@ -123,7 +123,7 @@ export function run(connect: () => Client): void {
 
   const label = async (session: Client, backup: Found): Promise<string> => {
     try {
-      const info = await session.call('inspect', [backup.files]);
+      const info = await session.inspect(backup.files);
       const date = info.date === undefined ? '' : `, ${day(info.date)}`;
       return `${info.name}${date}${info.encrypted ? '' : ', not encrypted'}`;
     } catch (error) {

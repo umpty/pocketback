@@ -1,18 +1,37 @@
 import { BackupError } from './problem.ts';
-import { type Files, Session, type Sink } from './session.ts';
+import { type Files, type Listing, Session, type Sink } from './session.ts';
 import { loadSqlite } from './sqlite.ts';
 
 type Context = { readonly progress: (value: unknown) => void; readonly sink: Sink };
 
 let current: Promise<Session> | undefined;
 
+const answers = new EventTarget();
+let tokens = 0;
+
+/** Asks the page for one file of the folder, so that the worker never holds a handle on all of them. */
+function fetchFile(path: string): Promise<Blob | undefined> {
+  tokens += 1;
+  const token = tokens;
+  return new Promise((resolve) => {
+    const listen = (event: Event): void => {
+      if (event instanceof CustomEvent && event.detail.token === token) {
+        answers.removeEventListener('file', listen);
+        resolve(event.detail.blob);
+      }
+    };
+    answers.addEventListener('file', listen);
+    send({ want: path, token });
+  });
+}
+
 function session(): Promise<Session> {
-  current ??= loadSqlite().then((sqlite3) => new Session(sqlite3));
+  current ??= loadSqlite().then((sqlite3) => new Session(sqlite3, fetchFile));
   return current;
 }
 
 const api = {
-  inspect: async (_: Context, files: Files) => (await session()).inspect(files),
+  inspect: async (_: Context, files: Files | Listing) => (await session()).inspect(files),
   open: async (context: Context, password: Uint8Array) =>
     (await session()).open(password, (stage, done, total) =>
       context.progress({ stage, done, total }),
@@ -53,7 +72,15 @@ function send(message: unknown, transfer: Transferable[] = []): void {
 }
 
 addEventListener('message', (event) => {
-  const { id, method, args, ack } = event.data;
+  const { id, method, args, ack, file, blob } = event.data;
+  if (typeof file === 'number') {
+    answers.dispatchEvent(
+      new CustomEvent('file', {
+        detail: { token: file, blob: blob instanceof Blob ? blob : undefined },
+      }),
+    );
+    return;
+  }
   if (typeof ack === 'number') {
     outstanding.set(ack, (outstanding.get(ack) ?? 1) - 1);
     acknowledged.dispatchEvent(new Event('ack'));

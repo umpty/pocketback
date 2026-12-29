@@ -1,4 +1,3 @@
-import type { Source } from '../../src/backup.ts';
 import type { Sqlite3Static } from '../../src/sql.ts';
 import { loadSqlite } from '../../src/sqlite.ts';
 import { sample } from '../support/content.ts';
@@ -18,7 +17,7 @@ export function bytesOf(text: string): Uint8Array {
   return new TextEncoder().encode(text);
 }
 
-export function asSource(folder: Folder): Source {
+export function asSource(folder: Folder): Map<string, Blob> {
   return new Map([...folder].map(([path, data]) => [path, new Blob([Uint8Array.from(data)])]));
 }
 

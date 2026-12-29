@@ -191,3 +191,22 @@ ui(
     await until(() => Number(text('#chosen').split(' ')[0]) > 0);
   },
 );
+
+ui('more than a hundred photos of one month can all be reached', async () => {
+  const { picture } = await import('../support/content.ts');
+  const extra = Array.from({ length: 120 }, (_, index) => ({
+    domain: 'CameraRollDomain',
+    path: `Media/DCIM/200APPLE/IMG_${1000 + index}.PNG`,
+    data: picture(10, 10, 10),
+    mtime: 1_800_000_000,
+  }));
+  await openBackup(await makeRich({ extra }));
+  await show(/^Photos/);
+  const picker = element('#panel select', HTMLSelectElement);
+  picker.value =
+    [...picker.options].find((option) => /120/.test(option.textContent ?? ''))?.value ?? '';
+  picker.dispatchEvent(new Event('change'));
+  await until(() => document.querySelectorAll('#panel figure').length === 100);
+  button('More', element('#panel', HTMLElement)).click();
+  await until(() => document.querySelectorAll('#panel figure').length === 120);
+});
