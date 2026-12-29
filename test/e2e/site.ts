@@ -23,12 +23,16 @@ export const test = base.extend<object, { origin: string }>({
   page: async ({ page, origin }, use) => {
     const problems: string[] = [];
     page.on('request', (request) => {
-      if (!request.url().startsWith(`${origin}/`)) {
+      if (!request.url().startsWith(`${origin}/`) && !/^(blob|data):/.test(request.url())) {
         problems.push(`request to ${request.url()}`);
       }
     });
     page.on('console', (message) => {
-      if (message.type() === 'error' || message.type() === 'warning') {
+      // WebKit warns about AES-CBC every time it is used, and the backup format is AES-CBC.
+      if (
+        (message.type() === 'error' || message.type() === 'warning') &&
+        !message.text().startsWith('AES-CBC and AES-CTR')
+      ) {
         problems.push(message.text());
       }
     });

@@ -1,0 +1,15 @@
+{
+  "AppDomain-com.example.app/Documents/\"><svg onload=\"window.pwned=3\">.txt": 13,
+  "AppDomain-com.example.app/Documents/readme.txt": 24,
+  "AppDomain-com.example.app/Documents/vector.svg": 101,
+  "AppDomainGroup-group.com.apple.VoiceMemos.shared/Recordings/20261201 090000.m4a": 14,
+  "AppDomainGroup-group.com.apple.VoiceMemos.shared/Recordings/20261203 101500.m4a": 19,
+  "AppDomainGroup-group.com.apple.notes/NoteStore.sqlite": 24576,
+  "CameraRollDomain/Media/DCIM/100APPLE/IMG_0001.PNG": 268,
+  "CameraRollDomain/Media/DCIM/100APPLE/IMG_0002.PNG": 268,
+  "CameraRollDomain/Media/DCIM/101APPLE/IMG_0003.PNG": 268,
+  "CameraRollDomain/Media/DCIM/101APPLE/IMG_0004.HEIC": 19,
+  "CameraRollDomain/Media/PhotoData/Photos.sqlite": 16384,
+  "HomeDomain/Library/AddressBook/AddressBook.sqlitedb": 32768,
+  "HomeDomain/Library/SMS/sms.db": 65536
+}

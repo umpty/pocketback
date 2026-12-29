@@ -2,9 +2,9 @@
 
 # pocketback
 
-Open your own encrypted iPhone backup in the browser and read or save what is in it.
+Open your own encrypted iPhone backup in the browser and read or save what is in it, without installing anything and without sending anything.
 
-Not released yet.
+Not released yet. The page says so at the top, and its answers are not to be relied on yet.
 
 ## Install and update
 
@@ -14,7 +14,29 @@ To host it yourself, unpack `pocketback-v<version>.tar.gz` from the [latest rele
 
 ## Usage
 
-Type a name. The page greets it, and remembers it in the browser.
+1. Choose the folder of the backup. It is the folder that holds `Manifest.plist`, or a folder that holds several such folders. Browsers can refuse the folder where iTunes or Finder keep backups: copy the backup folder somewhere else first.
+2. The page shows the name of the device, its iOS version and the date, without the password. Enter the password you set for the backup and press Open. Opening makes the key from the password, which takes some seconds for a backup of a recent iOS.
+3. Read what is in it in the tabs: Photos by month, Messages, Contacts, Notes, Voice, All files and Report.
+4. Open a file to see it (pictures, text, audio), Save to keep it, or tick files and press Save as archive for one zip file.
+5. Close backup ends the worker that holds the keys and clears the page.
+
+A wrong password, an incomplete folder, a backup of an unknown version and a backup that is not encrypted each give a message, and no lists. Every file that is damaged, missing or protected with a key that the password does not open is named and counted in the Report. The Report also says how many files are not checked yet, because the page reads the end of every file in the background.
+
+### What is promised, and how it is tested
+
+- The page sends and loads nothing after it has loaded. Its Content Security Policy forbids every connection, and the worker that reads the backup is started from the page so that it inherits the policy. The end to end tests run in Chromium, Firefox and WebKit, and fail when any request leaves the page after loading.
+- The backup is only read. The page gets the files read only from the browser and has no way to write to the folder. A test compares the folder, with the dates of its files, before and after.
+- The password lives in memory only. It is cleared from the field when it is sent, wiped in the worker after the key is made, and not stored anywhere. Closing the backup ends the worker. The browser can keep a copy of the text in its own memory until it is cleaned up, which the page cannot control.
+- Contents of messages, notes and file names are shown as text. A message, a file name, a note and a picture file with script in them run nothing, which is tested.
+- A key count above 20,000,000 (first round) or 1,000,000 (second round) is refused before any work is done.
+
+### Limits
+
+- Files are decrypted piece by piece, 4 MiB at a time. A browser that can write to a file (Chromium) saves a large file the same way. Other browsers collect the pieces and offer one download, and refuse a file above 1 GB with a message.
+- A database (messages, contacts, notes, the file list) is held in memory once, and one above 1 GB is refused with a message.
+- Messages whose text only exists in the typed stream form are counted and marked in the conversation, not read.
+- Photos in HEIC and videos cannot be shown, only saved. Dates of photos come from the photo library of the backup, and from the file when the library cannot be read, which the Report says.
+- Not in it: changing or restoring a backup, finding a lost password, WhatsApp, health data, iCloud backups.
 
 ## Development
 
@@ -24,7 +46,7 @@ make dev
 make check
 ```
 
-Vite builds the site. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Vite builds the site. See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture.md](docs/architecture.md).
 
 ## License
 

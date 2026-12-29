@@ -13,8 +13,6 @@ const pairs: readonly [string, string, number][] = [
   ['text-muted', 'surface', text],
   ['text-on-accent', 'accent', text],
   ['text-on-accent', 'accent-hover', text],
-  ['text-on-accent-muted', 'accent', text],
-  ['text-on-accent-muted', 'accent-hover', text],
   ['danger', 'background', text],
   ['danger', 'surface', text],
   ['warning', 'background', text],
