@@ -184,6 +184,7 @@ function complete(): Plugin {
 /** SQLite starts from bytes that are part of the page, because the page may not fetch anything. */
 function wasmBytes(): Plugin {
   const name = 'virtual:sqlite-wasm';
+  let encoded: string | undefined;
   return {
     name: 'wasm-bytes',
     resolveId: (source) => (source === name ? `\0${name}` : undefined),
@@ -191,8 +192,10 @@ function wasmBytes(): Plugin {
       if (id !== `\0${name}`) {
         return undefined;
       }
-      const wasm = readFileSync('node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm');
-      return `export default Uint8Array.from(atob('${wasm.toString('base64')}'), (char) => char.charCodeAt(0));`;
+      encoded ??= readFileSync('node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm').toString(
+        'base64',
+      );
+      return `export default Uint8Array.from(atob('${encoded}'), (char) => char.charCodeAt(0));`;
     },
   };
 }
@@ -238,7 +241,10 @@ export default defineConfig(({ command }) => ({
     customLogger: { ...createLogger('warn'), warn: fail, warnOnce: fail },
   }),
   plugins: [licenses(), complete(), jitless(), wasmBytes(), unused()],
-  worker: { plugins: () => [complete(), wasmBytes()] },
+  worker: {
+    plugins: () => [complete(), wasmBytes()],
+    rolldownOptions: { checks: { pluginTimings: false } },
+  },
   css: {
     transformer: 'lightningcss',
     lightningcss: { drafts: { customMedia: true } },

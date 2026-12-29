@@ -41,7 +41,7 @@ const api = {
 
 export type Api = typeof api;
 
-const waiting = new Map<number, () => void>();
+const acknowledged = new EventTarget();
 const outstanding = new Map<number, number>();
 const ahead = 2;
 
@@ -53,7 +53,7 @@ addEventListener('message', (event) => {
   const { id, method, args, ack } = event.data;
   if (typeof ack === 'number') {
     outstanding.set(ack, (outstanding.get(ack) ?? 1) - 1);
-    waiting.get(ack)?.();
+    acknowledged.dispatchEvent(new Event('ack'));
     return;
   }
   const context: Context = {
@@ -63,7 +63,9 @@ addEventListener('message', (event) => {
       outstanding.set(id, (outstanding.get(id) ?? 0) + 1);
       send({ id, chunk: copy }, [copy.buffer]);
       while ((outstanding.get(id) ?? 0) >= ahead) {
-        await new Promise<void>((resolve) => waiting.set(id, resolve));
+        await new Promise<void>((resolve) =>
+          acknowledged.addEventListener('ack', () => resolve(), { once: true }),
+        );
       }
     },
   };
