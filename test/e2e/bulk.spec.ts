@@ -17,7 +17,9 @@ test(`a backup of ${count} files opens and answers`, async ({ page }) => {
     mkdirSync(join(root, 'backup'));
     await makeBulk(join(root, 'backup'), count);
     await page.goto('./');
+    const started = Date.now();
     await page.locator('#folder').setInputFiles(join(root, 'backup'));
+    await expect(page.locator('#facts')).toContainText('Encrypted', { timeout: 300_000 });
     const picked = Date.now();
     await page.getByLabel('Password').fill(bulkPassword);
     await page.getByRole('button', { name: 'Open' }).click();
@@ -27,7 +29,14 @@ test(`a backup of ${count} files opens and answers`, async ({ page }) => {
     await page.getByLabel('Filter files').fill('file-77');
     await expect(page.locator('#panel output')).toContainText('files');
     const heap = await page.evaluate(() => Reflect.get(performance, 'memory')?.usedJSHeapSize ?? 0);
-    console.log(JSON.stringify({ files: count, openedMs: opened, heapBytes: heap }));
+    console.log(
+      JSON.stringify({
+        files: count,
+        pickedMs: picked - started,
+        openedMs: opened,
+        heapBytes: heap,
+      }),
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
