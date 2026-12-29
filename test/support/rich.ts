@@ -334,6 +334,12 @@ export async function rich(sqlite3: Sqlite3Static): Promise<Item[]> {
     },
     {
       domain: 'HomeDomain',
+      path: 'Library/Recordings/memo.caf',
+      data: encoder.encode('caf audio'),
+      mtime: day('2011-02-01T09:00:00Z'),
+    },
+    {
+      domain: 'HomeDomain',
       path: 'Media/Recordings/old.m4a',
       data: encoder.encode('old audio'),
       mtime: day('2011-01-01T09:00:00Z'),

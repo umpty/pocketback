@@ -13,7 +13,7 @@ test.skip(
 );
 
 /** The memory of this test process and everything it started, which holds the browser, and its largest members. */
-function resident(): { total: number; top: string[] } {
+function resident(started: number): { total: number; top: string[] } {
   const list = execFileSync('ps', ['-axo', 'pid=,ppid=,rss=,args='], { encoding: 'utf8' })
     .trim()
     .split('\n')
@@ -30,6 +30,12 @@ function resident(): { total: number; top: string[] } {
       };
     });
   const mine = new Set([process.pid]);
+  const lately = list.filter(
+    (entry) => entry.pid > started && /com\.apple\.WebKit/.test(entry.name),
+  );
+  for (const entry of lately) {
+    mine.add(entry.pid);
+  }
   for (let again = 0; again < 8; again += 1) {
     for (const entry of list) {
       if (mine.has(entry.parent)) {
@@ -51,10 +57,13 @@ test(`a backup of ${count} files and ${messages} messages opens and answers`, as
 }) => {
   test.setTimeout(900_000);
   const root = mkdtempSync(join('/tmp/umpty-pocketback-bulk', 'bulk-'));
+  const firstPid = Math.max(
+    ...execFileSync('ps', ['-axo', 'pid='], { encoding: 'utf8' }).trim().split(/\s+/).map(Number),
+  );
   let peak = 0;
   let largest: string[] = [];
   const sampler = setInterval(() => {
-    const now = resident();
+    const now = resident(firstPid);
     if (now.total > peak) {
       peak = now.total;
       largest = now.top;
