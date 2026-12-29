@@ -1,6 +1,6 @@
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { bulkPassword, makeBulk } from './bulk.ts';
 import { expect, test } from './site.ts';
 
 const count = Number(process.env['POCKETBACK_BULK'] ?? 0);
@@ -15,13 +15,11 @@ test(`a backup of ${count} files opens and answers`, async ({ page }) => {
   const root = mkdtempSync(join('/tmp/umpty-pocketback', 'bulk-'));
   try {
     mkdirSync(join(root, 'backup'));
-    execFileSync('node', ['test/e2e/bulk.ts', join(root, 'backup'), String(count)], {
-      stdio: 'inherit',
-    });
+    await makeBulk(join(root, 'backup'), count);
     await page.goto('./');
     await page.locator('#folder').setInputFiles(join(root, 'backup'));
     const picked = Date.now();
-    await page.getByLabel('Password').fill('bulk');
+    await page.getByLabel('Password').fill(bulkPassword);
     await page.getByRole('button', { name: 'Open' }).click();
     await expect(page.getByRole('tab', { name: /^All files/ })).toBeVisible({ timeout: 300_000 });
     const opened = Date.now() - picked;
