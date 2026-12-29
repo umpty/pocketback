@@ -34,6 +34,10 @@ Not tried: which browser can open that folder in place, and which only a copy of
 - Contents of messages, notes and file names are shown as text. A message, a file name, a note and a picture file with script in them run nothing, which is tested.
 - A key count above 20,000,000 (first round) or 1,000,000 (second round) is refused before any work is done.
 
+### Memory
+
+Measured with a generated backup of 100,000 files and 50,000 messages, driven by Playwright on a Mac. The browser itself holds the list of the files before the page does anything: about 2.2 GB in Chromium and 2.7 GB in Firefox, all processes together. What the page and its worker add is about 130 to 400 MB (the renderer of Chromium peaked at 902 MB, the content process of Firefox at 1.35 GB). WebKit was not measured. The page warns before a backup of more than 50,000 files that a computer with enough free memory is needed. A real picker may cost less than the test tool; that was not measured.
+
 ### Limits
 
 - Files are decrypted piece by piece, 4 MiB at a time. A browser that can write to a file (Chromium) saves a large file the same way. Other browsers collect the pieces and offer one download, and refuse a file above 1 GB with a message.

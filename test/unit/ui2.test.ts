@@ -210,3 +210,17 @@ ui('more than a hundred photos of one month can all be reached', async () => {
   button('More', element('#panel', HTMLElement)).click();
   await until(() => document.querySelectorAll('#panel figure').length === 120);
 });
+
+ui('point 7: a folder of more than 50,000 files is warned about before the password', async () => {
+  mount();
+  const many = Array.from({ length: 50_001 }, (_, index) => {
+    const id = index.toString(16).padStart(40, '0');
+    const file = new File([], id);
+    Object.defineProperty(file, 'webkitRelativePath', { value: `Backup/${id.slice(0, 2)}/${id}` });
+    return file;
+  });
+  pickFolder([...filesOf(await make()), ...many]);
+  await until(() => !element('#unlock', HTMLElement).hidden);
+  expect(element('#warning', HTMLElement).hidden).toBe(false);
+  expect(text('#warning')).toContain('enough free memory');
+});

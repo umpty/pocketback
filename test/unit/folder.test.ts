@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { backupsIn } from '../../src/folder.ts';
+import { backupsIn, sizeWarning } from '../../src/folder.ts';
 
 function file(path: string): File {
   const made = new File(['x'], path.slice(path.lastIndexOf('/') + 1));
@@ -50,4 +50,10 @@ test('a folder without a backup in it still goes on, so that the page can say wh
   expect(flat[0]?.name).toBe('Backup');
   expect(flat[0]?.files).toHaveLength(2);
   expect(backupsIn([])).toHaveLength(1);
+});
+
+test('a backup of more than 50,000 files is warned about, a smaller one is not', () => {
+  expect(sizeWarning(50_000)).toBe('');
+  expect(sizeWarning(50_001)).toContain('50,001 files');
+  expect(sizeWarning(100_000)).toContain('3 GB');
 });

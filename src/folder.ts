@@ -36,3 +36,12 @@ export function backupsIn(list: Iterable<File>): Found[] {
     return { name: root === '' ? 'Backup' : root.slice(root.lastIndexOf('/') + 1), files };
   });
 }
+
+export const manyFiles = 50_000;
+
+/** A warning for a backup of so many files that the browser itself needs a great deal of memory. */
+export function sizeWarning(files: number): string {
+  return files > manyFiles
+    ? `This backup has ${files.toLocaleString('en')} files. The browser needs about 3 GB of memory for 100,000 files, so use a computer with enough free memory.`
+    : '';
+}

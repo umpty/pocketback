@@ -214,6 +214,10 @@ select {
   overflow-wrap: anywhere;
 }
 
+#warning {
+  color: var(--warning);
+}
+
 [data-state="loading"],
 [data-state="note"] {
   color: var(--text-muted);
