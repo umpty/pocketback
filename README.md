@@ -22,6 +22,10 @@ To host it yourself, unpack `pocketback-v<version>.tar.gz` from the [latest rele
 
 A wrong password, an incomplete folder, a backup of an unknown version and a backup that is not encrypted each give a message, and no lists. Every file that is damaged, missing or protected with a key that the password does not open is named and counted in the Report. The Report also says how many files are not checked yet, because the page reads the end of every file in the background.
 
+### The folder where Finder and iTunes keep backups
+
+Not tried: which browser can open that folder in place, and which only a copy of it. A run in a virtual Mac with Safari was prepared and waited for a free machine for hours without starting, so nothing was seen. By the documentation: on a Mac the folder is `~/Library/Application Support/MobileSync/Backup`, which macOS protects, and an app can only read it when the user allowed it; on Windows it is `%APPDATA%\Apple Computer\MobileSync\Backup` or, for the Microsoft Store version, `%USERPROFILE%\Apple\MobileSync\Backup`. The page uses a folder input, which has no list of refused folders in the sources of Chromium that were read, but the question was not tried on either system. That is why the page says to copy the folder first.
+
 ### What is promised, and how it is tested
 
 - The page sends and loads nothing after it has loaded. Its Content Security Policy forbids every connection, and the worker that reads the backup is started from the page so that it inherits the policy. The end to end tests run in Chromium, Firefox and WebKit, and fail when any request leaves the page after loading.
