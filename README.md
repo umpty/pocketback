@@ -14,9 +14,9 @@ To host it yourself, unpack `pocketback-v<version>.tar.gz` from the [latest rele
 
 ## Usage
 
-1. Choose the folder of the backup. It is the folder that holds `Manifest.plist`, or a folder that holds several such folders. Browsers can refuse the folder where iTunes or Finder keep backups: copy the backup folder somewhere else first.
+1. Choose the folder of the backup. It is the folder that holds `Manifest.plist`, or a folder that holds several such folders, of which the page then lists device and date. The page says where backups are on a Mac and on Windows and to copy the folder first when the browser refuses it. The browser will ask whether to upload the files: nothing is uploaded, and the page makes no request at all.
 2. The page shows the name of the device, its iOS version and the date, without the password. Enter the password you set for the backup and press Open. Opening makes the key from the password, which takes some seconds for a backup of a recent iOS.
-3. Read what is in it in the tabs: Photos by month, Messages, Contacts, Notes, Voice, All files and Report.
+3. Read what is in it in the tabs: Photos by month, Messages (every message of a group with its sender, names from the contacts), Contacts, Notes, Voice, All files and Report. Each of Photos, Messages and Contacts says how many are shown, how many are in the backup but not readable, and how many only live in iCloud as far as the databases tell it.
 4. Open a file to see it (pictures, text, audio), Save to keep it, or tick files and press Save as archive for one zip file.
 5. Close backup ends the worker that holds the keys and clears the page.
 
@@ -34,8 +34,8 @@ A wrong password, an incomplete folder, a backup of an unknown version and a bac
 
 - Files are decrypted piece by piece, 4 MiB at a time. A browser that can write to a file (Chromium) saves a large file the same way. Other browsers collect the pieces and offer one download, and refuse a file above 1 GB with a message.
 - A database (messages, contacts, notes, the file list) is held in memory once, and one above 1 GB is refused with a message.
-- Messages whose text only exists in the typed stream form are counted and marked in the conversation, not read.
-- Photos in HEIC and videos cannot be shown, only saved. Dates of photos come from the photo library of the backup, and from the file when the library cannot be read, which the Report says.
+- Messages in the newer form (a typed stream) are read for their text only. Edits, mentions and formatting are not read, and a message whose text cannot be read is marked as such and counted.
+- HEIC photos are shown where the browser can show them (Safari) and otherwise named, and videos can only be saved. Dates of photos come from the photo library of the backup, and from the file when the library cannot be read, which the Report says.
 - Not in it: changing or restoring a backup, finding a lost password, WhatsApp, health data, iCloud backups.
 
 ## Development
