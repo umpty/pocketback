@@ -11,7 +11,7 @@ import html5 from 'html-validate/elements/html5';
 import { document, recommended } from 'html-validate/presets';
 
 const root = resolve('dist');
-const site = 'https://umpty.github.io/pocketback/';
+const site = 'https://umpty.org/pocketback/';
 const policy = 'meta[http-equiv="Content-Security-Policy"]';
 const references = ['href', 'src', 'poster', 'data'];
 

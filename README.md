@@ -8,7 +8,7 @@ Not released yet. The page says so at the top, and its answers are not to be rel
 
 ## Install and update
 
-Open <https://umpty.github.io/pocketback/>. A reload is the update.
+Open <https://umpty.org/pocketback/>. A reload is the update.
 
 To host it yourself, unpack `pocketback-v<version>.tar.gz` from the [latest release](https://github.com/umpty/pocketback/releases/latest) and serve the directory in it with any web server. Replace the directory to update.
 

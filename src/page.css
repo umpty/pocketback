@@ -439,7 +439,7 @@ dialog::backdrop {
   margin-block-start: var(--space-4);
 }
 
-#start {
+#start:not([hidden]) {
   display: grid;
   gap: var(--space-3);
   max-inline-size: 44rem;

@@ -67,6 +67,8 @@ test('shows the device before the password and opens with it', async ({ page, ma
   await expect(page.getByRole('tab', { name: 'Notes 2' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Voice 2' })).toBeVisible();
   await expect(page.getByLabel('Password')).toBeHidden();
+  await expect(page.locator('#start')).toBeHidden();
+  await expect(page.locator('#unlock')).toBeHidden();
 });
 
 test('a wrong password says so and shows no empty lists', async ({ page, made }) => {
