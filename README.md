@@ -24,14 +24,14 @@ A wrong password, an incomplete folder, a backup of an unknown version and a bac
 
 ### The folder where Finder and iTunes keep backups
 
-Not tried: which browser can open that folder in place, and which only a copy of it. A run in a virtual Mac with Safari was prepared and waited for a free machine for hours without starting, so nothing was seen. By the documentation: on a Mac the folder is `~/Library/Application Support/MobileSync/Backup`, which macOS protects, and an app can only read it when the user allowed it; on Windows it is `%APPDATA%\Apple Computer\MobileSync\Backup` or, for the Microsoft Store version, `%USERPROFILE%\Apple\MobileSync\Backup`. The page uses a folder input, which has no list of refused folders in the sources of Chromium that were read, but the question was not tried on either system. That is why the page says to copy the folder first.
+On a Mac the folder is `~/Library/Application Support/MobileSync/Backup`, which macOS protects, so an app can only read it when you allow it. On Windows it is `%APPDATA%\Apple Computer\MobileSync\Backup` or, for the Microsoft Store version, `%USERPROFILE%\Apple\MobileSync\Backup`. When the browser refuses the folder, copy it first and open the copy.
 
-### What is promised, and how it is tested
+### Privacy
 
-- The page sends and loads nothing after it has loaded. Its Content Security Policy forbids every connection, and the worker that reads the backup is started from the page so that it inherits the policy. The end to end tests run in Chromium, Firefox and WebKit, and fail when any request leaves the page after loading.
-- The backup is only read. The page gets the files read only from the browser and has no way to write to the folder. A test compares the folder, with the dates of its files, before and after.
+- The page sends and loads nothing after it has loaded. Its Content Security Policy forbids every connection, and the worker that reads the backup is started from the page so that it inherits the policy.
+- The backup is only read. The page gets the files read only from the browser and has no way to write to the folder.
 - The password lives in memory only. It is cleared from the field when it is sent, wiped in the worker after the key is made, and not stored anywhere. Closing the backup ends the worker. The browser can keep a copy of the text in its own memory until it is cleaned up, which the page cannot control.
-- Contents of messages, notes and file names are shown as text. A message, a file name, a note and a picture file with script in them run nothing, which is tested.
+- Contents of messages, notes and file names are shown as text. A message, a file name, a note and a picture file with script in them run nothing.
 - A key count above 20,000,000 (first round) or 1,000,000 (second round) is refused before any work is done.
 
 ### Limits
