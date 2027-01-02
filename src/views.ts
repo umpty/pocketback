@@ -1,5 +1,6 @@
 import type { Backup } from './backup.ts';
 import { gunzip, noteText } from './notes.ts';
+import { phoneBook } from './phone.ts';
 import { BackupError } from './problem.ts';
 import { printable, readable } from './safe.ts';
 import { type Database, first, rows, run, type SqlValue } from './sql.ts';
@@ -18,10 +19,12 @@ export type Photo = {
   readonly viewable: boolean;
 };
 export type Month = { readonly month: string; readonly count: number };
+/** What a part says about itself. A number that a part cannot know is left out. */
 export type Counts = {
   readonly shown: number;
-  readonly unreadable: number | null;
-  readonly elsewhere: number;
+  readonly unreadable?: number | null;
+  readonly elsewhere?: number;
+  readonly lost?: number;
 };
 type Chat = {
   readonly id: number;
@@ -56,6 +59,7 @@ export type Note = {
   readonly title: string;
   readonly changed: number | null;
   readonly locked: boolean;
+  readonly deleted: boolean;
 };
 export type Recording = {
   readonly row: number;
@@ -221,6 +225,7 @@ export function photos(backup: Backup, month: string, offset: number, limit: num
 export type Conversations = {
   readonly chats: Chat[];
   readonly unread: number;
+  readonly blank: number;
   readonly counts: Counts;
 };
 
@@ -243,18 +248,17 @@ type Names = (handle: string) => string;
 const identity: Names = (handle) => printable(handle);
 const nameCache = new WeakMap<Backup, Names>();
 
-function digits(value: string): string {
-  return value.replace(/\D/g, '');
-}
-
-/** Looks a number or an address up in the contacts, and falls back to what the message itself says. */
+/**
+ * Looks a number or an address up in the contacts. A name is given only when one contact fits, and a
+ * number stands beside its name, so that a wrong entry in the contacts can be seen.
+ */
 async function namesOf(backup: Backup): Promise<Names> {
   const known = nameCache.get(backup);
   if (known !== undefined) {
     return known;
   }
-  const byNumber = new Map<string, string>();
-  const byAddress = new Map<string, string>();
+  const numbers: [string, string][] = [];
+  const addresses = new Map<string, Set<string>>();
   try {
     const opened = await backup.database('HomeDomain', 'Library/AddressBook/AddressBook.sqlitedb');
     if (opened !== undefined) {
@@ -263,13 +267,14 @@ async function namesOf(backup: Backup): Promise<Names> {
         opened.db,
         'select record_id, property, value from ABMultiValue where property in (3, 4)',
       )) {
-        const name = people.get(num(record) ?? 0);
+        const name = people.get(num(record) ?? 0) ?? '';
         const text = str(value);
-        if (name !== undefined && text !== '') {
+        if (name !== '' && text !== '') {
           if (num(property) === 3) {
-            byNumber.set(digits(text), name);
+            numbers.push([text, name]);
           } else {
-            byAddress.set(text.toLowerCase(), name);
+            const key = text.toLowerCase();
+            addresses.set(key, (addresses.get(key) ?? new Set()).add(name));
           }
         }
       }
@@ -277,24 +282,16 @@ async function namesOf(backup: Backup): Promise<Names> {
   } catch {
     // The names are a help. Without them the numbers stand as they are.
   }
+  const byNumber = phoneBook(numbers);
   const lookup: Names = (handle) => {
-    const address = byAddress.get(handle.toLowerCase());
-    if (address !== undefined) {
-      return address;
+    const address = [...(addresses.get(handle.toLowerCase()) ?? [])];
+    if (address.length === 1) {
+      return address[0] ?? '';
     }
-    const wanted = digits(handle);
-    if (wanted.length >= 7) {
-      const exact = byNumber.get(wanted);
-      if (exact !== undefined) {
-        return exact;
-      }
-      for (const [number, name] of byNumber) {
-        if (number.length >= 7 && (number.endsWith(wanted) || wanted.endsWith(number))) {
-          return name;
-        }
-      }
-    }
-    return identity(handle);
+    const [name, second] = byNumber(handle);
+    return name !== undefined && second === undefined
+      ? `${name} (${identity(handle)})`
+      : identity(handle);
   };
   nameCache.set(backup, lookup);
   return lookup;
@@ -315,6 +312,62 @@ function personNames(db: Database): Map<number, string> {
     out.set(num(id) ?? 0, printable(full || str(organization) || str(nickname)));
   }
   return out;
+}
+
+/** Marks that stand in a text where a picture or a part of an app belongs. */
+const placeholders = /[\uFFFC\uFFFD]/g;
+
+type Words = { readonly text: string; readonly gap?: 'unread' | 'blank' };
+
+type Told = {
+  readonly text: SqlValue | undefined;
+  readonly body: SqlValue | undefined;
+  readonly kind: SqlValue | undefined;
+  readonly action: SqlValue | undefined;
+  readonly title: SqlValue | undefined;
+  readonly retracted: SqlValue | undefined;
+  readonly app: SqlValue | undefined;
+  readonly attached: boolean;
+};
+
+/** What happened in a group. Type 1 is about a member, type 3 about the sender or the photo. */
+function groupEvent(type: number, action: number | null, who: string): string {
+  if (type === 1 && action === 0) {
+    return who === '' ? 'Added somebody to the group' : `Added to the group: ${who}`;
+  }
+  if (type === 1 && action === 1) {
+    return who === '' ? 'Removed somebody from the group' : `Removed from the group: ${who}`;
+  }
+  const own = ['Left the group', 'Changed the group photo', 'Removed the group photo'];
+  return (type === 3 && action !== null ? own[action] : undefined) ?? 'Group changed';
+}
+
+/** The words of a message, or what it is when it has none. Nothing is left as an empty block. */
+function words(message: Told, who: () => string): Words {
+  const typed = message.body instanceof Uint8Array ? streamText(message.body) : undefined;
+  const written = str(message.text) || (typed ?? '');
+  if (written.replace(placeholders, '') !== '') {
+    return { text: readable(written) };
+  }
+  const type = num(message.kind) ?? 0;
+  if (type === 1 || type === 3) {
+    return { text: groupEvent(type, num(message.action), who()) };
+  }
+  if (type === 2) {
+    return { text: `Renamed the group to \u201C${readable(str(message.title))}\u201D` };
+  }
+  if ((num(message.retracted) ?? 0) > 0) {
+    return { text: 'Message withdrawn' };
+  }
+  if (str(message.app) !== '') {
+    return { text: 'Message of an app, not shown', gap: 'blank' };
+  }
+  if (message.attached) {
+    return { text: '' };
+  }
+  return message.body instanceof Uint8Array && typed === undefined
+    ? { text: '', gap: 'unread' }
+    : { text: 'Message without text', gap: 'blank' };
 }
 
 const loose = -1;
@@ -374,29 +427,47 @@ export async function chats(backup: Backup): Promise<Section<Conversations>> {
     if (strays > 0) {
       result.push({ id: loose, title: looseTitle, count: strays, last: null, group: false });
     }
-    let unreadable = 0;
-    for (const [body] of rows(
+    const columns = columnsOf(db, 'message');
+    const pick = (column: string): string => (columns.has(column) ? `m.${column}` : 'null');
+    const gaps = { unread: 0, blank: 0 };
+    for (const [text, body, kind, retracted, app, attached] of rows(
       db,
-      "select attributedBody from message where (text is null or text = '') and attributedBody is not null",
+      `select m.text, m.attributedBody, ${pick('item_type')}, ${pick('date_retracted')}, ${pick('balloon_bundle_id')},
+         exists(select 1 from message_attachment_join j where j.message_id = m.ROWID)
+       from message m where replace(replace(coalesce(m.text, ''), char(65532), ''), char(65533), '') = ''`,
     )) {
-      if (!(body instanceof Uint8Array) || streamText(body) === undefined) {
-        unreadable += 1;
+      const { gap } = words(
+        {
+          text,
+          body,
+          kind,
+          action: null,
+          title: null,
+          retracted,
+          app,
+          attached: attached === 1,
+        },
+        () => '',
+      );
+      if (gap !== undefined) {
+        gaps[gap] += 1;
       }
     }
-    const shown = Number(first(db, 'select count(*) from message') ?? 0);
+    const unreadable = gaps.unread + gaps.blank;
+    const shown = Number(first(db, 'select count(*) from message') ?? 0) - unreadable;
     const paths = await attachmentRows(backup);
-    let elsewhere = 0;
+    let lost = 0;
     for (const [filename] of rows(
       db,
       'select filename from attachment where filename is not null',
     )) {
       if (!paths.has(attachmentPath(str(filename)))) {
-        elsewhere += 1;
+        lost += 1;
       }
     }
     return {
       status: 'ok',
-      value: { chats: result, unread: unreadable, counts: { shown, unreadable, elsewhere } },
+      value: { chats: result, ...gaps, counts: { shown, unreadable, lost } },
     };
   });
 }
@@ -447,7 +518,7 @@ export async function messages(
     const placeholders = chat === loose ? '?1 offset ?2' : '?2 offset ?3';
     const list = rows(
       db,
-      `select m.ROWID, m.is_from_me, m.date, m.text, m.attributedBody, m.cache_has_attachments, ${pick('handle_id')}, ${pick('item_type')}, ${pick('group_title')}, ${pick('date_retracted')}, ${pick('other_handle')}, j.deleted
+      `select m.ROWID, m.is_from_me, m.date, m.text, m.attributedBody, ${pick('balloon_bundle_id')}, ${pick('handle_id')}, ${pick('item_type')}, ${pick('group_title')}, ${pick('date_retracted')}, ${pick('other_handle')}, ${pick('group_action_type')}, j.deleted
        from (${source}) j join message m on m.ROWID = j.id order by m.date, m.ROWID limit ${placeholders}`,
       bind,
     );
@@ -475,37 +546,23 @@ export async function messages(
       return handle === undefined ? '' : name(handle);
     };
     const page = list.slice(0, limit).map((row) => {
-      const [id, mine, date, text, body, , handle, kind, title, retracted, other, deleted] = row;
-      const typed = body instanceof Uint8Array ? streamText(body) : undefined;
-      const type = num(kind) ?? 0;
-      const written = typeof text === 'string' && text !== '' ? text : (typed ?? '');
-      let shown = readable(written);
-      let unread = false;
-      if (written === '') {
-        if (type === 2) {
-          shown = `Renamed the group to \u201C${readable(str(title))}\u201D`;
-        } else if (type === 1) {
-          const who = person(num(other));
-          shown =
-            who === '' ? 'Changed who is in the group' : `Changed who is in the group: ${who}`;
-        } else if (type === 3) {
-          shown = 'Left the group';
-        } else if ((num(retracted) ?? 0) > 0) {
-          shown = 'Message withdrawn';
-        } else {
-          unread = body instanceof Uint8Array;
-        }
-      }
+      const [id, mine, date, text, body, app, handle, kind, title, retracted, other, action, gone] =
+        row;
+      const found = attachments.get(num(id) ?? 0) ?? [];
+      const told = words(
+        { text, body, kind, action, title, retracted, app, attached: found.length > 0 },
+        () => person(num(other)),
+      );
       const sentByMe = mine === 1;
       return {
         id: num(id) ?? 0,
         mine: sentByMe,
         sender: sentByMe ? 'Me' : person(num(handle)),
         when: messageDate(num(date)),
-        text: shown,
-        attachments: attachments.get(num(id) ?? 0) ?? [],
-        unread,
-        deleted: num(deleted) === 1,
+        text: told.text,
+        attachments: found,
+        unread: told.gap === 'unread',
+        deleted: num(gone) === 1,
       };
     });
     return { status: 'ok', value: { messages: page, more: list.length > limit } };
@@ -563,7 +620,6 @@ export async function contacts(backup: Backup): Promise<Section<People>> {
       },
     );
     const sorted = list.sort((one, two) => one.name.localeCompare(two.name));
-    const unnamed = sorted.filter((person) => person.name === '').length;
     return {
       status: 'ok',
       value: {
@@ -571,7 +627,7 @@ export async function contacts(backup: Backup): Promise<Section<People>> {
           ...person,
           name: person.name === '' ? 'No name' : person.name,
         })),
-        counts: { shown: sorted.length, unreadable: unnamed, elsewhere: 0 },
+        counts: { shown: sorted.length },
       },
     };
   });
@@ -580,50 +636,71 @@ export async function contacts(backup: Backup): Promise<Section<People>> {
 const noteDomain = 'AppDomainGroup-group.com.apple.notes';
 const oldNotes = 'Library/Notes/notes.sqlite';
 
+/** The columns of a table by name, with null for one that this version of the database lacks. */
+function picker(db: Database, table: string, prefix = ''): (column: string) => string {
+  const columns = columnsOf(db, table);
+  return (column) => (columns.has(column) ? `${prefix}${column}` : 'null');
+}
+
+/** The notes of today. Those in Recently Deleted are listed with a mark, those that were purged are not. */
+async function currentNotes(backup: Backup): Promise<Note[] | undefined> {
+  const opened = await backup.database(noteDomain, 'NoteStore.sqlite');
+  if (opened === undefined) {
+    return undefined;
+  }
+  const { db } = opened;
+  const pick = picker(db, 'ZICCLOUDSYNCINGOBJECT', 'o.');
+  const folder = columnsOf(db, 'ZICCLOUDSYNCINGOBJECT').has('ZFOLDERTYPE')
+    ? `(select f.ZFOLDERTYPE from ZICCLOUDSYNCINGOBJECT f where f.Z_PK = ${pick('ZFOLDER')})`
+    : 'null';
+  return rows(
+    db,
+    `select o.Z_PK, coalesce(${pick('ZTITLE1')}, ${pick('ZSNIPPET')}, 'Note'), ${pick('ZMODIFICATIONDATE1')}, ${pick('ZISPASSWORDPROTECTED')}, ${folder}
+     from ZICCLOUDSYNCINGOBJECT o where o.ZNOTEDATA is not null and coalesce(${pick('ZMARKEDFORDELETION')}, 0) = 0 order by 3 desc`,
+  ).map(([id, title, changed, lock, kind]) => ({
+    id: num(id) ?? 0,
+    title: printable(str(title)),
+    changed: fromApple(num(changed)),
+    locked: num(lock) === 1,
+    deleted: num(kind) === 1,
+  }));
+}
+
+/** The notes of an older iOS. Their ids are negative, which keeps the two apart. */
+async function earlierNotes(backup: Backup): Promise<Note[] | undefined> {
+  const opened = await backup.database('HomeDomain', oldNotes);
+  if (opened === undefined) {
+    return undefined;
+  }
+  const pick = picker(opened.db, 'ZNOTE');
+  return rows(
+    opened.db,
+    `select Z_PK, coalesce(${pick('ZTITLE')}, ${pick('ZSUMMARY')}, 'Note'), ${pick('ZMODIFICATIONDATE')}, ${pick('ZDELETEDFLAG')} from ZNOTE order by 3 desc`,
+  ).map(([id, title, changed, gone]) => ({
+    id: -(num(id) ?? 0),
+    title: printable(str(title)),
+    changed: fromApple(num(changed)),
+    locked: false,
+    deleted: num(gone) === 1,
+  }));
+}
+
 export async function notes(backup: Backup): Promise<Section<Note[]>> {
   return section(async () => {
-    const found: Note[] = [];
-    const opened = await backup.database(noteDomain, 'NoteStore.sqlite');
-    if (opened !== undefined) {
-      const { db } = opened;
-      const columns = columnsOf(db, 'ZICCLOUDSYNCINGOBJECT');
-      const locked = columns.has('ZISPASSWORDPROTECTED')
-        ? 'coalesce(o.ZISPASSWORDPROTECTED, 0)'
-        : '0';
-      const trash =
-        columns.has('ZFOLDER') && columns.has('ZFOLDERTYPE')
-          ? 'and coalesce((select f.ZFOLDERTYPE from ZICCLOUDSYNCINGOBJECT f where f.Z_PK = o.ZFOLDER), 0) <> 1'
-          : '';
-      found.push(
-        ...rows(
-          db,
-          `select o.Z_PK, coalesce(o.ZTITLE1, o.ZSNIPPET, 'Note'), o.ZMODIFICATIONDATE1, ${locked} from ZICCLOUDSYNCINGOBJECT o
-           where o.ZNOTEDATA is not null and coalesce(o.ZMARKEDFORDELETION, 0) = 0 ${trash} order by o.ZMODIFICATIONDATE1 desc`,
-        ).map(([id, title, changed, lock]) => ({
-          id: num(id) ?? 0,
-          title: printable(str(title)),
-          changed: fromApple(num(changed)),
-          locked: num(lock) === 1,
-        })),
-      );
+    const current = await currentNotes(backup);
+    let earlier: Note[] | undefined;
+    try {
+      earlier = await earlierNotes(backup);
+    } catch (error) {
+      // Without anything else to list, an empty list would say that there were no notes.
+      if (current === undefined || current.length === 0) {
+        throw error;
+      }
+      backup.warnings.add('Old notes: notes.sqlite cannot be read, so its notes are not listed.');
     }
-    const old = await backup.database('HomeDomain', oldNotes);
-    if (old !== undefined) {
-      found.push(
-        ...rows(
-          old.db,
-          "select Z_PK, coalesce(ZTITLE, ZSUMMARY, 'Note'), ZMODIFICATIONDATE from ZNOTE order by ZMODIFICATIONDATE desc",
-        ).map(([id, title, changed]) => ({
-          id: -(num(id) ?? 0),
-          title: printable(str(title)),
-          changed: fromApple(num(changed)),
-          locked: false,
-        })),
-      );
-    }
-    return opened === undefined && old === undefined
+    return current === undefined && earlier === undefined
       ? { status: 'absent' }
-      : { status: 'ok', value: found };
+      : { status: 'ok', value: [...(current ?? []), ...(earlier ?? [])] };
   });
 }
 
@@ -726,16 +803,14 @@ export function photoRows(backup: Backup, month: string): { row: number; name: s
 }
 
 export function photoCounts(backup: Backup, elsewhere: number): Counts {
-  return {
-    shown: Number(first(backup.manifest, 'select count(*) from photo') ?? 0),
-    unreadable: Number(
-      first(
-        backup.manifest,
-        'select count(*) from photo p join entry e on e.rowid = p.row where e.state <> 0',
-      ) ?? 0,
-    ),
-    elsewhere,
-  };
+  const unreadable = Number(
+    first(
+      backup.manifest,
+      'select count(*) from photo p join entry e on e.rowid = p.row where e.state <> 0',
+    ) ?? 0,
+  );
+  const listed = Number(first(backup.manifest, 'select count(*) from photo') ?? 0);
+  return { shown: listed - unreadable, unreadable, elsewhere };
 }
 
 function escaped(text: string): string {

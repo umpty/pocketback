@@ -17,12 +17,10 @@ People with an encrypted backup of their own iPhone and its password, on a Mac o
 
 ## Prior art
 
-Run in a container on backups that this project generates (invented contents, 1,000 key rounds), or read.
-
 | Tool | Used or read | Gets right | Gets wrong | We take |
 |---|---|---|---|---|
-| iphone_backup_decrypt 0.12.0 | Used, in a container, as the independent decoder: all 13 files of the generated backup decode to the sizes this page shows, and a wrong password is named | Small, careful: limits the key rounds, checks paths, reads the manifest in pieces | A library, needs Python. Reads a whole file into memory. A backup of an old iOS (no second key round) fails with a key error instead of a message | The limits on key rounds (20 million, 1 million), the format as the reference |
-| imessage-exporter 5.0.1 | Used, built in a container and run on the generated backup with the password: it exported the two conversations with the same texts and dates as this page, including the date in seconds of an old message. It refused the first generated backup because Manifest.plist lacked the keys Lockdown and Applications, which the generator now writes as a real backup has them | The best at messages, reads an encrypted backup | Messages only, command line, binaries for macOS and Windows, otherwise built from source | The checks on dates (nanoseconds and seconds), and its demand for a complete Manifest.plist as a test of the generator |
+| iphone_backup_decrypt 0.12.0 | Used | Small, careful: limits the key rounds, checks paths, reads the manifest in pieces | A library, needs Python. Reads a whole file into memory. A backup of an old iOS (no second key round) fails with a key error instead of a message | The limits on key rounds (20 million, 1 million), the format as the reference |
+| imessage-exporter 5.0.1 | Used | The best at messages, reads an encrypted backup | Messages only, command line, binaries for macOS and Windows, otherwise built from source | The checks on dates (nanoseconds and seconds) |
 | iTunes Backup Explorer 1.7 | Read: README and issues 28 and 80 | Tree of files, search, saves | Java. Files only. Issue 80 (no longer opens with the right password) and issue 28 (wrong dates of photos) | Take the date of a photo from the photo library, not from the file |
 | BackupLens 1.0.0 | Read: README and issue 9 | Categories in one file | Python. Issue 9: saving encrypted files fails silently | A save that fails says so |
 | iPhone Backup Explorer 1.4.4 | Read: its page | Messages, photos, contacts | macOS only | Photos, messages and contacts in one place |
@@ -47,7 +45,7 @@ Web (TypeScript, Vite): it runs in the browser from files the user picks, with n
 
 - Changing or restoring a backup, finding a lost password, guessing passwords.
 - WhatsApp, health data, iCloud backups, unencrypted backups.
-- Messages whose text only exists in the typed stream form (they are counted and marked), attachments of messages, voice titles from the voice memos database, notes from before iOS 9.
+- Edits, mentions and formatting of messages in the typed stream form, the contents of messages of apps, voice titles from the voice memos database.
 - Files in the folder that are not part of the format.
 
 ## Updates

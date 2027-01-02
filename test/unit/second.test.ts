@@ -7,6 +7,8 @@ import { family, hugeText, longText, persian, typedStream } from '../support/ric
 import { makeWal } from '../support/wal-write.ts';
 import { asSource, bytesOf, make, makeRich, secret, sqlite3 } from './support.ts';
 
+const ada = 'Ada Example (+31600000001)';
+
 async function opened(options: Parameters<typeof makeRich>[0] = {}): Promise<Session> {
   const session = new Session(await sqlite3());
   await session.inspect([...asSource(await makeRich(options))]);
@@ -84,7 +86,7 @@ test('point 3: the newer form of a message is read, with limits, and what is not
 test('point 3: messages in the newer form show their text, the others are marked', async () => {
   const session = await opened();
   const { chats } = await chatsOf(session);
-  const first = chats.find((chat) => chat.title === 'Ada Example');
+  const first = chats.find((chat) => chat.title === ada);
   const list = await allMessages(session, first?.id ?? 0);
   const texts = list.map((message) => message.text);
   expect(texts).toContain('Typed text');
@@ -97,10 +99,7 @@ test('point 3: messages in the newer form show their text, the others are marked
 test('point 4: sent and received are not swapped', async () => {
   const session = await opened();
   const { chats } = await chatsOf(session);
-  const list = await allMessages(
-    session,
-    chats.find((chat) => chat.title === 'Ada Example')?.id ?? 0,
-  );
+  const list = await allMessages(session, chats.find((chat) => chat.title === ada)?.id ?? 0);
   expect(list.find((message) => message.text === 'Reply from me')?.mine).toBe(true);
   expect(list.find((message) => message.text === 'Hello from her')?.mine).toBe(false);
   session.close();
@@ -110,16 +109,16 @@ test('point 4: every message of a group names its sender, and the group is title
   const session = await opened();
   const { chats } = await chatsOf(session);
   const group = chats.find((chat) => chat.group);
-  expect(group?.title).toBe('Ada Example, +31600000002, Grandma');
+  expect(group?.title).toBe(`${ada}, +31600000002, Grandma (+31600000004)`);
   const list = await allMessages(session, group?.id ?? 0);
   const senders = list
     .filter((message) => message.text.startsWith('Group from'))
     .map((message) => [message.text, message.sender]);
   expect(senders).toEqual([
-    ['Group from Ada', 'Ada Example'],
+    ['Group from Ada', ada],
     ['Group from number two', '+31600000002'],
     ['Group from me', 'Me'],
-    ['Group from Grandma', 'Grandma'],
+    ['Group from Grandma', 'Grandma (+31600000004)'],
   ]);
   expect(chats.find((chat) => chat.title === 'Eva')?.group).toBe(false);
   expect(list.map((message) => message.text).join('|')).toContain('Pizza night');
@@ -130,10 +129,7 @@ test('point 4: every message of a group names its sender, and the group is title
 test('point 4: a word of one script and a joined emoji are shown whole', async () => {
   const session = await opened();
   const { chats } = await chatsOf(session);
-  const list = await allMessages(
-    session,
-    chats.find((chat) => chat.title === 'Ada Example')?.id ?? 0,
-  );
+  const list = await allMessages(session, chats.find((chat) => chat.title === ada)?.id ?? 0);
   expect(list.map((message) => message.text)).toContain(`${family} ${persian}`);
   session.close();
 });
@@ -145,10 +141,7 @@ test('point 5: loose, deleted, withdrawn messages and attachments are shown and 
   expect((await allMessages(session, loose?.id ?? 0)).map((message) => message.text)).toEqual([
     'Loose message',
   ]);
-  const list = await allMessages(
-    session,
-    chats.find((chat) => chat.title === 'Ada Example')?.id ?? 0,
-  );
+  const list = await allMessages(session, chats.find((chat) => chat.title === ada)?.id ?? 0);
   expect(list.find((message) => message.text === 'Deleted message')?.deleted).toBe(true);
   expect(list.some((message) => /withdrawn/i.test(message.text))).toBe(true);
   const attached = list.find((message) => message.attachments.length > 0);
@@ -157,7 +150,7 @@ test('point 5: loose, deleted, withdrawn messages and attachments are shown and 
     ['gone.jpg', false],
   ]);
   expect(counts.unreadable).toBe(1);
-  expect(counts.elsewhere).toBe(1);
+  expect(counts.lost).toBe(1);
   expect(counts.shown).toBeGreaterThan(15);
   session.close();
 });
@@ -165,7 +158,7 @@ test('point 5: loose, deleted, withdrawn messages and attachments are shown and 
 test('point 5: photos say how many are shown, unreadable, and only in iCloud', async () => {
   const session = await opened();
   await session.check(() => undefined);
-  expect(session.photoCounts()).toEqual({ shown: 5, unreadable: 1, elsewhere: 2 });
+  expect(session.photoCounts()).toEqual({ shown: 4, unreadable: 1, elsewhere: 2 });
   const names = session
     .months()
     .flatMap((month) => session.photos(month.month, 0, 50).map((photo) => photo.name));
@@ -190,13 +183,14 @@ test('point 5: contacts show nickname, birthday, note, web address and address',
   session.close();
 });
 
-test('point 5: old notes are listed, deleted and trashed notes are not, a locked note says so', async () => {
+test('point 5: old notes are listed, purged notes are not, a locked note says so', async () => {
   const session = await opened();
   const result = await session.notes();
   if (result.status !== 'ok') {
     throw new Error('no notes');
   }
   expect(result.value.map((note) => note.title).sort()).toEqual([
+    'In trash folder',
     'Live note',
     'Locked note',
     'Old note',

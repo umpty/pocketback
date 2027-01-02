@@ -515,14 +515,7 @@ function line(message: Message, context: Context, group: boolean): HTMLElement {
       ? make('small', {}, `${item.name} is not in the backup`)
       : button(`Open ${item.name}`, () => guard(context, look(context, item.row ?? 0, item.name))),
   );
-  const body =
-    message.text === ''
-      ? message.unread
-        ? 'Text in a form this page does not read'
-        : message.attachments.length > 0
-          ? ''
-          : ''
-      : message.text;
+  const body = message.unread ? 'Text in a form this page does not read' : message.text;
   return make(
     'p',
     { 'data-mine': message.mine ? 'yes' : 'no' },
@@ -597,7 +590,11 @@ async function notesPanel(panel: HTMLElement, context: Context): Promise<void> {
         'button',
         { type: 'button' },
         make('span', {}, entry.title),
-        make('small', {}, entry.locked ? 'Locked' : when(entry.changed)),
+        make(
+          'small',
+          {},
+          `${entry.locked ? 'Locked' : when(entry.changed)}${entry.deleted ? ' deleted' : ''}`.trim(),
+        ),
       );
       open.addEventListener('click', () => {
         guard(
