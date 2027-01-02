@@ -344,3 +344,13 @@ test('the password field is not one the browser offers to keep, and shows no cha
   await expect(field).toHaveAttribute('spellcheck', 'false');
   await expect(field).toHaveCSS('-webkit-text-security', 'disc');
 });
+
+test('the photo count settles by itself once every file has been checked', async ({
+  page,
+  made,
+}) => {
+  await opened(page, made.folders['rich'] ?? '');
+  await expect(page.locator('#panel')).toContainText('1 in the backup but not readable', {
+    timeout: 20_000,
+  });
+});
