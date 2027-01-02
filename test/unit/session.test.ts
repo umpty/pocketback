@@ -112,7 +112,7 @@ test('conversations, messages and dates in both units are read', async () => {
   }
   expect(result.value.chats.map((chat) => [chat.title, chat.count])).toEqual([
     ['Friend', 3],
-    ['Ada Example', 2],
+    ['Ada Example (+31600000001)', 2],
   ]);
   expect(result.value.unread).toBe(1);
   const friend = result.value.chats[0];

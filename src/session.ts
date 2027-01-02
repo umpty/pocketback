@@ -72,13 +72,24 @@ const textLimit = 2 * 1024 * 1024;
 const batch = 200;
 const examples = 50;
 
-/** One line for a part: what is shown, what is in the backup but cannot be read, and what the databases say lives only in iCloud. */
+/** One line for a part: what is shown, what is in the backup but cannot be read, and what is not in it. */
 export function describeCounts(counts: views.Counts): string {
-  const readable =
-    counts.unreadable === null
-      ? 'still checking which can be read'
-      : `${counts.unreadable} in the backup but not readable`;
-  return `${counts.shown} shown, ${readable}, ${counts.elsewhere} only in iCloud`;
+  const { shown, unreadable, elsewhere, lost } = counts;
+  const parts = [`${shown} shown`];
+  if (unreadable !== undefined) {
+    parts.push(
+      unreadable === null
+        ? 'still checking which can be read'
+        : `${unreadable} in the backup but not readable`,
+    );
+  }
+  if (elsewhere !== undefined) {
+    parts.push(`${elsewhere} only in iCloud`);
+  }
+  if (lost !== undefined) {
+    parts.push(`${lost} ${plural(lost, 'attachment', 'attachments')} not in the backup`);
+  }
+  return parts.join(', ');
 }
 
 function need(backup: Backup | undefined): Backup {
@@ -96,7 +107,7 @@ export class Session {
   private readonly fetch: Fetch | undefined;
   private checked = 0;
   private done = false;
-  private chatNotes: { unread: number } = { unread: 0 };
+  private chatNotes = { unread: 0, blank: 0 };
   private photoNote: string | undefined;
   private photoElsewhere = 0;
   private readonly parts = new Map<string, views.Counts>();
@@ -166,7 +177,7 @@ export class Session {
   async chats(): Promise<views.Section<views.Conversations>> {
     const result = await views.chats(need(this.backup));
     if (result.status === 'ok') {
-      this.chatNotes = { unread: result.value.unread };
+      this.chatNotes = { unread: result.value.unread, blank: result.value.blank };
       this.parts.set('Messages', result.value.counts);
     }
     return result;
@@ -367,6 +378,12 @@ export class Session {
         `${this.chatNotes.unread} ${plural(this.chatNotes.unread, 'message keeps its text in a form this page does not read, and is', 'messages keep their text in a form this page does not read, and are')} marked as such.`,
       );
     }
+    const { blank } = this.chatNotes;
+    if (blank > 0) {
+      notes.push(
+        `${blank} ${plural(blank, 'message of an app or without text is not shown, and is', 'messages of apps or without text are not shown, and are')} marked as such.`,
+      );
+    }
     if (this.photoNote !== undefined) {
       notes.push(this.photoNote);
     }
@@ -383,7 +400,8 @@ export class Session {
       notes.push(printable(warning));
     }
     if (this.done) {
-      notes.push('The end of every file decrypts. Damage in the middle of a file cannot be seen.');
+      const every = groups.length === 0 ? 'every file' : 'every other file';
+      notes.push(`The end of ${every} decrypts. Damage in the middle of a file cannot be seen.`);
     } else {
       const open = total - this.checked;
       notes.push(`${open} ${plural(open, 'file is', 'files are')} not checked yet.`);

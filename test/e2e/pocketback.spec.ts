@@ -274,17 +274,17 @@ test('messages: sent and received are told apart, a group names its senders, a q
 }) => {
   await opened(page, made.folders['rich'] ?? '');
   await page.getByRole('tab', { name: /^Messages/ }).click();
-  await chat(page, 'Ada Example').click();
+  await chat(page, 'Ada Example (+31600000001)').click();
   const mine = page.locator('[data-part="thread"] p[data-mine="yes"]');
   await expect(mine.filter({ hasText: 'Reply from me' })).toHaveCount(1);
   await expect(
     page.locator('[data-part="thread"] p[data-mine="no"]').filter({ hasText: 'Hello from her' }),
   ).toHaveCount(1);
   await expect(page.locator('[data-part="thread"]')).toContainText('Typed text');
-  await chat(page, 'Ada Example, +31600000002, Grandma').click();
+  await chat(page, 'Ada Example (+31600000001), +31600000002, Grandma (+31600000004)').click();
   const grandma = page.locator('[data-part="thread"] p').filter({ hasText: 'Group from Grandma' });
-  await expect(grandma.locator('b')).toHaveText('Grandma');
-  await chat(page, 'Ada Example').click();
+  await expect(grandma.locator('b')).toHaveText('Grandma (+31600000004)');
+  await chat(page, 'Ada Example (+31600000001)').click();
   await chat(page, 'Eva').click();
   await expect(page.locator('[data-part="thread"]')).toContainText('Eva says hi');
   await expect(page.locator('[data-part="thread"]')).not.toContainText('Hello from her');

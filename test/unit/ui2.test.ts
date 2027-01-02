@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, vi } from 'vitest';
+import type { Client } from '../../src/client.ts';
 import { make, makeRich } from './support.ts';
 import {
   button,
@@ -50,6 +51,40 @@ ui('point 4: an answer for a conversation that is no longer chosen is dropped', 
   expect(chatButton('Ada Example').getAttribute('aria-current')).toBeNull();
 });
 
+ui('an answer that arrives after another conversation was chosen is not added to it', async () => {
+  await openBackup(await makeRich());
+  await show(/^Messages/);
+  await until(() => document.querySelectorAll('[data-part="thread"] p').length > 0);
+  const client = clients[0];
+  if (client === undefined) {
+    throw new Error('no client');
+  }
+  const real = client.call.bind(client);
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let late: Promise<unknown> | undefined;
+  const slow: Client['call'] = (method, args, hooks) => {
+    if (method !== 'messages' || late !== undefined) {
+      return real(method, args, hooks);
+    }
+    const answer = held.then(() => real(method, args, hooks));
+    late = answer;
+    return answer;
+  };
+  client.call = slow;
+  chatButton('Ada Example (+31600000001), ').click();
+  chatButton('Eva').click();
+  await until(() => text('[data-part="thread"]').includes('Eva says hi'));
+  release();
+  await late;
+  await new Promise((done) => setTimeout(done, 50));
+  expect(late).toBeDefined();
+  expect(text('[data-part="thread"]')).not.toContain('Group from');
+  expect(document.querySelectorAll('[data-part="thread"] p')).toHaveLength(1);
+});
+
 ui('point 4: pressing More twice does not show a message twice', async () => {
   await openBackup(await makeRich());
   await show(/^Messages/);
@@ -57,6 +92,7 @@ ui('point 4: pressing More twice does not show a message twice', async () => {
   chatButton('+31600000005').click();
   await until(() => document.querySelectorAll('[data-part="thread"] p').length === 100);
   const more = button('More', document.body);
+  expect(more.checkVisibility()).toBe(true);
   more.click();
   more.click();
   await until(() => document.querySelectorAll('[data-part="thread"] p').length >= 200);
@@ -65,17 +101,22 @@ ui('point 4: pressing More twice does not show a message twice', async () => {
     (line) => line.textContent,
   );
   expect(new Set(lines).size).toBe(lines.length);
+  await until(() => !more.disabled);
+  expect(more.checkVisibility()).toBe(true);
+  more.click();
+  await until(() => document.querySelectorAll('[data-part="thread"] p').length === 250);
+  expect(more.checkVisibility()).toBe(false);
 });
 
 ui('point 4: a group message shows its sender and mine and theirs are told apart', async () => {
   await openBackup(await makeRich());
   await show(/^Messages/);
   await until(() => document.querySelectorAll('[data-part="chats"] button').length >= 4);
-  chatButton('Ada Example, ').click();
+  chatButton('Ada Example (+31600000001), ').click();
   await until(() => text('[data-part="thread"]').includes('Group from Grandma'));
   const lines = [...document.querySelectorAll('[data-part="thread"] p')];
   const grandma = lines.find((line) => line.textContent?.includes('Group from Grandma'));
-  expect(grandma?.querySelector('b')?.textContent).toBe('Grandma');
+  expect(grandma?.querySelector('b')?.textContent).toBe('Grandma (+31600000004)');
   expect(grandma?.getAttribute('data-mine')).toBe('no');
   const mine = lines.find((line) => line.textContent?.includes('Group from me'));
   expect(mine?.getAttribute('data-mine')).toBe('yes');
@@ -86,11 +127,13 @@ ui('point 5: every part says how much is shown, unreadable and elsewhere', async
   await show(/^Report/);
   await until(() => text('#panel').includes('Damage in the middle'));
   await show(/^Photos/);
-  await until(() => /5 shown/.test(text('#panel')));
-  expect(text('#panel')).toContain('5 shown, 1 in the backup but not readable, 2 only in iCloud');
+  await until(() => /4 shown/.test(text('#panel')));
+  expect(text('#panel')).toContain('4 shown, 1 in the backup but not readable, 2 only in iCloud');
   await show(/^Messages/);
   await until(() => /shown/.test(text('#panel')));
-  expect(text('#panel')).toMatch(/\d+ shown, 1 in the backup but not readable, 1 only in iCloud/);
+  expect(text('#panel')).toMatch(
+    /\d+ shown, 1 in the backup but not readable, 1 attachment not in the backup/,
+  );
 });
 
 ui(
@@ -210,8 +253,12 @@ ui('more than a hundred photos of one month can all be reached', async () => {
     [...picker.options].find((option) => /120/.test(option.textContent ?? ''))?.value ?? '';
   picker.dispatchEvent(new Event('change'));
   await until(() => document.querySelectorAll('#panel figure').length === 100);
-  button('More', element('#panel', HTMLElement)).click();
+  const more = button('More', element('#panel', HTMLElement));
+  await until(() => !more.disabled);
+  expect(more.checkVisibility()).toBe(true);
+  more.click();
   await until(() => document.querySelectorAll('#panel figure').length === 120);
+  expect(more.checkVisibility()).toBe(false);
 });
 
 ui('point 7: a folder of more than 50,000 files is warned about before the password', async () => {
