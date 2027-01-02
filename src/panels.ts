@@ -1,6 +1,6 @@
 import { type Client, Failed, Stopped } from './client.ts';
 import { find, make } from './dom.ts';
-import { bytes, count, day, month, when } from './format.ts';
+import { bytes, count, day, month, plural, when } from './format.ts';
 import { isCancel, TooLarge, target } from './save.ts';
 import { describeCounts, type Summary } from './session.ts';
 import type { Entry, Message, Photo, Section } from './views.ts';
@@ -208,8 +208,8 @@ async function saveArchive(context: Context): Promise<void> {
     const left = result.left.length;
     context.say(
       left === 0
-        ? `Saved ${count(result.written)} files`
-        : `Saved ${count(result.written)} files, left out ${count(left)}`,
+        ? `Saved ${count(result.written)} ${plural(result.written, 'file', 'files')}`
+        : `Saved ${count(result.written)} ${plural(result.written, 'file', 'files')}, left out ${count(left)}`,
     );
     if (left > 0) {
       context.fail(
@@ -766,7 +766,7 @@ async function reportPanel(panel: HTMLElement, context: Context): Promise<void> 
       make(
         'p',
         { role: 'status' },
-        `${count(report.checked)} of ${count(report.total)} files checked`,
+        `${count(report.checked)} of ${count(report.total)} ${plural(report.total, 'file', 'files')} checked`,
       ),
     ];
     for (const group of report.groups) {
@@ -775,7 +775,8 @@ async function reportPanel(panel: HTMLElement, context: Context): Promise<void> 
         make('ul', {}, ...group.names.map((name) => make('li', {}, name))),
       );
       if (group.count > group.names.length) {
-        parts.push(note(`${count(group.count - group.names.length)} more are not listed`));
+        const more = group.count - group.names.length;
+        parts.push(note(`${count(more)} more ${plural(more, 'is', 'are')} not listed`));
       }
     }
     if (report.notes.length > 0) {

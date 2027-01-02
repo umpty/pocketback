@@ -1,4 +1,5 @@
 import { Backup, examine, type Info, type Origin, type Progress, states } from './backup.ts';
+import { plural } from './format.ts';
 import { BackupError } from './problem.ts';
 import { archivePath, fileName, printable } from './safe.ts';
 import { first, rows, type Sqlite3Static } from './sql.ts';
@@ -351,16 +352,19 @@ export class Session {
     }
     const notes: string[] = [];
     if (backup.locked.length > 0) {
-      notes.push(`${backup.locked.length} classes of key in the backup stay closed.`);
+      const closed = backup.locked.length;
+      notes.push(
+        `${closed} ${plural(closed, 'class of key in the backup stays', 'classes of key in the backup stay')} closed.`,
+      );
     }
     if (backup.drift.size > 0) {
       notes.push(
-        `${backup.drift.size} files have another size than the file list says, which is usual for databases.`,
+        `${backup.drift.size} ${plural(backup.drift.size, 'file has', 'files have')} another size than the file list says, which is usual for databases.`,
       );
     }
     if (this.chatNotes.unread > 0) {
       notes.push(
-        `${this.chatNotes.unread} messages keep their text in a form this page does not read, and are marked as such.`,
+        `${this.chatNotes.unread} ${plural(this.chatNotes.unread, 'message keeps its text in a form this page does not read, and is', 'messages keep their text in a form this page does not read, and are')} marked as such.`,
       );
     }
     if (this.photoNote !== undefined) {
@@ -371,7 +375,9 @@ export class Session {
       notes.push(`${part}: ${describeCounts(counts)}.`);
     }
     for (const [name, frames] of backup.logs) {
-      notes.push(`${printable(name)}: ${frames} pages from its log were applied.`);
+      notes.push(
+        `${printable(name)}: ${frames} ${plural(frames, 'page from its log was', 'pages from its log were')} applied.`,
+      );
     }
     for (const warning of backup.warnings) {
       notes.push(printable(warning));
@@ -379,7 +385,8 @@ export class Session {
     if (this.done) {
       notes.push('The end of every file decrypts. Damage in the middle of a file cannot be seen.');
     } else {
-      notes.push(`${total - this.checked} files are not checked yet.`);
+      const open = total - this.checked;
+      notes.push(`${open} ${plural(open, 'file is', 'files are')} not checked yet.`);
     }
     return { total, checked: this.checked, done: this.done, groups, notes };
   }
