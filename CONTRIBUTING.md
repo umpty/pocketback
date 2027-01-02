@@ -20,4 +20,4 @@ runs the lint, tests and audit of CI. `make fmt` formats, `make dev` serves the 
 - `BUDGET` is 700, because SQLite as WebAssembly is 420 kB compressed.
 - `COVERAGE` is 80. The screens are driven in Chromium by `test/unit/ui.test.ts` with the real worker, but the worker file itself runs in another thread, which the coverage of this tool does not see, and branches of error handling in the screens are covered by the end to end tests of three engines.
 - Test backups are made by `test/support/maker.ts`, which follows the public description of the format with invented contents and 1,000 key rounds. `test/reference/check.py` opens them with `iphone_backup_decrypt` in a container, and `test/reference/sizes.json` is what it found.
-- A real backup is never committed, and never used in a test.
+- Never commit a real backup, and never test with one.

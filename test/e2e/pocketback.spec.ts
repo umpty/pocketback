@@ -333,3 +333,14 @@ function crcOf(body: Buffer): number {
   }
   return (value ^ 0xffffffff) >>> 0;
 }
+
+test('the password field is not one the browser offers to keep, and shows no characters', async ({
+  page,
+}) => {
+  await page.goto('./');
+  const field = page.locator('#password');
+  await expect(field).toHaveAttribute('type', 'text');
+  await expect(field).toHaveAttribute('autocomplete', 'off');
+  await expect(field).toHaveAttribute('spellcheck', 'false');
+  await expect(field).toHaveCSS('-webkit-text-security', 'disc');
+});

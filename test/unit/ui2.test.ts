@@ -97,13 +97,16 @@ ui(
   'point 8: an empty answer of the picker gives a message, and the first lines say where to look',
   async () => {
     mount();
-    expect(text('#start').toLowerCase()).toContain('copy');
-    expect(text('#start').toLowerCase()).toContain('upload');
+    const lines = [...document.querySelectorAll('#start p')];
+    expect(lines).toHaveLength(2);
+    expect(lines[0]?.textContent).toContain('MobileSync');
+    expect(lines[1]?.textContent).toContain('choose Upload');
+    const button = element('.pick', HTMLLabelElement);
     expect(
-      text('#start')
-        .split('\n')
-        .filter((line) => line.trim() !== '').length,
-    ).toBeLessThan(8);
+      lines.every(
+        (line) => (line.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+      ),
+    ).toBe(true);
     pickFolder([]);
     await until(() => !element('#problem', HTMLElement).hidden);
     expect(text('#problem')).toContain('No files');
@@ -209,4 +212,18 @@ ui('more than a hundred photos of one month can all be reached', async () => {
   await until(() => document.querySelectorAll('#panel figure').length === 100);
   button('More', element('#panel', HTMLElement)).click();
   await until(() => document.querySelectorAll('#panel figure').length === 120);
+});
+
+ui('point 7: a folder of more than 50,000 files is warned about before the password', async () => {
+  mount();
+  const many = Array.from({ length: 50_001 }, (_, index) => {
+    const id = index.toString(16).padStart(40, '0');
+    const file = new File([], id);
+    Object.defineProperty(file, 'webkitRelativePath', { value: `Backup/${id.slice(0, 2)}/${id}` });
+    return file;
+  });
+  pickFolder([...filesOf(await make()), ...many]);
+  await until(() => !element('#unlock', HTMLElement).hidden);
+  expect(element('#warning', HTMLElement).hidden).toBe(false);
+  expect(text('#warning')).toContain('enough free memory');
 });

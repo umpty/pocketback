@@ -36,3 +36,23 @@ export function backupsIn(list: Iterable<File>): Found[] {
     return { name: root === '' ? 'Backup' : root.slice(root.lastIndexOf('/') + 1), files };
   });
 }
+
+const manyFiles = 50_000;
+
+/** A warning for a backup of so many files that the browser itself needs a great deal of memory. */
+export function sizeWarning(files: number): string {
+  return files > manyFiles
+    ? `This backup has ${files.toLocaleString('en')} files. The browser needs about 3 GB of memory for 100,000 files, so use a computer with enough free memory.`
+    : '';
+}
+
+/** Where a backup is on this system, in the words the system uses. `platform` is what the browser says it runs on. */
+export function whereLine(platform: string): string {
+  if (platform.startsWith('Mac')) {
+    return 'Choose the folder, press Shift-Command-G, type ~/Library/Application Support/MobileSync/Backup, press Return, then Upload.';
+  }
+  if (platform.startsWith('Win')) {
+    return 'Your backup is in %APPDATA%\\Apple Computer\\MobileSync\\Backup or %USERPROFILE%\\Apple\\MobileSync\\Backup. Type that in the address bar of the window.';
+  }
+  return 'Choose the folder of your backup. Finder and iTunes keep backups in a folder named MobileSync.';
+}

@@ -17,7 +17,7 @@ People with an encrypted backup of their own iPhone and its password, on a Mac o
 
 ## Prior art
 
-Run in a container on backups that this project generates (invented contents, 1,000 key rounds), or read. A real backup was never used.
+Run in a container on backups that this project generates (invented contents, 1,000 key rounds), or read.
 
 | Tool | Used or read | Gets right | Gets wrong | We take |
 |---|---|---|---|---|
@@ -60,9 +60,9 @@ A reload is the update. Nothing is stored: not the password, not the keys, not c
 |---|---|---|
 | Site size | 700 kB compressed (SQLite is 420 kB of it) | `make lint` |
 | Memory for a file | One piece of 4 MiB, however large the file | `test/unit/cipher.test.ts` |
-| Memory for the file list | The decrypted `Manifest.db` once, in the memory of SQLite | the report |
+| Memory for the file list | The decrypted `Manifest.db` once, in the memory of SQLite | by design, `src/backup.ts` |
 | Key rounds | Refuse above 20,000,000 and 1,000,000 | `test/unit/keybag.test.ts` |
-| Time to open | See the report for measured numbers | the report |
+| Time to open | Some seconds with 10,000,000 key rounds | by hand |
 
 ## Entry points
 

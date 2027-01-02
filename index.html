@@ -22,7 +22,6 @@
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
-    <aside class="trial" aria-label="Notice">Trial version. Do not rely on its answers yet.</aside>
     <header class="bar">
       <a class="home" href="./">
         <img src="./.github/logo.svg" width="40" height="40" alt="">
@@ -34,24 +33,25 @@
     <main class="stage">
       <section id="start" aria-label="Backup folder">
         <h1>Open an iPhone backup</h1>
+        <p id="where">Finder and iTunes keep backups in a folder named MobileSync.</p>
+        <p>When the browser asks about uploading the files, choose Upload. Nothing leaves this computer.</p>
         <label class="pick">
           <span>Choose backup folder</span>
           <input id="folder" type="file" webkitdirectory>
         </label>
-        <p>Backups are in MobileSync/Backup, in Library on a Mac and in AppData on Windows. Copy the folder first if the browser refuses it.</p>
-        <p>The browser will say upload. Nothing leaves this computer.</p>
       </section>
       <label id="choice" hidden>
         <span>Backup</span>
         <select id="which"></select>
       </label>
       <p id="problem" role="alert" hidden></p>
+      <p id="warning" role="status" hidden></p>
       <section id="unlock" aria-label="Backup" hidden>
         <h2><span id="device">iPhone</span></h2>
         <dl id="facts"></dl>
         <form id="form">
           <label for="password">Password</label>
-          <input id="password" type="password" autocomplete="current-password" spellcheck="false" required>
+          <input id="password" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" required>
           <button id="open" type="submit">Open</button>
         </form>
         <progress id="working" hidden></progress>

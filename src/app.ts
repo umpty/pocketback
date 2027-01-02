@@ -1,7 +1,7 @@
 import type { Info } from './backup.ts';
 import { type Client, Failed } from './client.ts';
 import { find, make } from './dom.ts';
-import { backupsIn, type Found } from './folder.ts';
+import { backupsIn, type Found, sizeWarning, whereLine } from './folder.ts';
 import { day } from './format.ts';
 import { type Context, clearPanels, panels } from './panels.ts';
 
@@ -36,6 +36,11 @@ export function run(connect: () => Client): void {
   const choice = find('#choice', HTMLElement);
   const which = find('#which', HTMLSelectElement);
   const title = find('#title', HTMLElement);
+  const warning = find('#warning', HTMLElement);
+  find('#where', HTMLElement).textContent = whereLine(navigator.platform);
+  if (!CSS.supports('-webkit-text-security', 'disc')) {
+    password.type = 'password';
+  }
   let client: Client | undefined;
   let found: Found[] = [];
 
@@ -74,6 +79,8 @@ export function run(connect: () => Client): void {
     }
     clearPanels();
     clearProblem();
+    warning.textContent = '';
+    warning.hidden = true;
   };
 
   const showFacts = (info: Info): void => {
@@ -110,6 +117,8 @@ export function run(connect: () => Client): void {
         return;
       }
       showFacts(info);
+      warning.textContent = sizeWarning(chosen.files.length);
+      warning.hidden = warning.textContent === '';
       start.hidden = true;
       unlock.hidden = false;
       close.hidden = false;
