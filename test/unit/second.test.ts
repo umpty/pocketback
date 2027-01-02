@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Session } from '../../src/session.ts';
+import { describeCounts, Session } from '../../src/session.ts';
 import { openImage } from '../../src/sql.ts';
 import { streamText } from '../../src/stream.ts';
 import { mergeWal } from '../../src/wal.ts';
@@ -327,4 +327,13 @@ test('a log frame with the salts of another log is not applied', async () => {
   const spoiled = log.slice();
   spoiled[32 + 8] = (spoiled[32 + 8] ?? 0) ^ 1;
   expect(mergeWal(older, spoiled).frames).toBe(0);
+});
+
+test('no number of unreadable photos is given before the photos are checked', async () => {
+  const session = await opened();
+  expect(session.photoCounts().unreadable).toBeNull();
+  expect(describeCounts(session.photoCounts())).toContain('still checking which can be read');
+  await session.check(() => undefined);
+  expect(session.photoCounts().unreadable).toBe(1);
+  session.close();
 });

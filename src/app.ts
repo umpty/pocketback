@@ -1,7 +1,7 @@
 import type { Info } from './backup.ts';
 import { type Client, Failed } from './client.ts';
 import { find, make } from './dom.ts';
-import { backupsIn, type Found, sizeWarning } from './folder.ts';
+import { backupsIn, type Found, sizeWarning, whereLine } from './folder.ts';
 import { day } from './format.ts';
 import { type Context, clearPanels, panels } from './panels.ts';
 
@@ -37,6 +37,10 @@ export function run(connect: () => Client): void {
   const which = find('#which', HTMLSelectElement);
   const title = find('#title', HTMLElement);
   const warning = find('#warning', HTMLElement);
+  find('#where', HTMLElement).textContent = whereLine(navigator.platform);
+  if (!CSS.supports('-webkit-text-security', 'disc')) {
+    password.type = 'password';
+  }
   let client: Client | undefined;
   let found: Found[] = [];
 

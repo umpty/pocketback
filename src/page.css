@@ -6,19 +6,12 @@
 
 body {
   display: grid;
-  grid-template: auto auto 1fr / minmax(0, 1fr);
+  grid-template: auto 1fr / minmax(0, 1fr);
   gap: var(--space-5);
   inline-size: min(100%, var(--measure));
   min-block-size: 100svb;
   margin-inline: auto;
   padding: var(--space-4);
-}
-
-.trial {
-  padding-block: var(--space-2);
-  border-block-end: var(--border-thin) solid var(--border);
-  color: var(--text-muted);
-  font-size: var(--text-small);
 }
 
 .bar {
@@ -160,7 +153,7 @@ button:disabled {
   background: var(--accent-hover);
 }
 
-input[type="password"],
+#password,
 input[type="search"],
 select {
   min-block-size: var(--size-5);
@@ -168,6 +161,11 @@ select {
   border: var(--border-thick) solid var(--text);
   border-radius: var(--radius-small);
   background: var(--surface);
+}
+
+/* A field of type password is offered to the password store of the browser, and the password of a backup is not to be kept. */
+#password {
+  -webkit-text-security: disc;
 }
 
 #unlock:not([hidden]) {

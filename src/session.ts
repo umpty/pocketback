@@ -73,7 +73,11 @@ const examples = 50;
 
 /** One line for a part: what is shown, what is in the backup but cannot be read, and what the databases say lives only in iCloud. */
 export function describeCounts(counts: views.Counts): string {
-  return `${counts.shown} shown, ${counts.unreadable} in the backup but not readable, ${counts.elsewhere} only in iCloud`;
+  const readable =
+    counts.unreadable === null
+      ? 'still checking which can be read'
+      : `${counts.unreadable} in the backup but not readable`;
+  return `${counts.shown} shown, ${readable}, ${counts.elsewhere} only in iCloud`;
 }
 
 function need(backup: Backup | undefined): Backup {
@@ -147,7 +151,9 @@ export class Session {
   }
 
   photoCounts(): views.Counts {
-    const counts = views.photoCounts(need(this.backup), this.photoElsewhere);
+    const found = views.photoCounts(need(this.backup), this.photoElsewhere);
+    // A photo shows as unreadable only after it was read, so before the check there is no number yet.
+    const counts = this.done ? found : { ...found, unreadable: null };
     this.parts.set('Photos', counts);
     return counts;
   }

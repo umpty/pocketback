@@ -97,13 +97,16 @@ ui(
   'point 8: an empty answer of the picker gives a message, and the first lines say where to look',
   async () => {
     mount();
-    expect(text('#start').toLowerCase()).toContain('copy');
-    expect(text('#start').toLowerCase()).toContain('upload');
+    const lines = [...document.querySelectorAll('#start p')];
+    expect(lines).toHaveLength(2);
+    expect(lines[0]?.textContent).toContain('MobileSync');
+    expect(lines[1]?.textContent).toContain('choose Upload');
+    const button = element('.pick', HTMLLabelElement);
     expect(
-      text('#start')
-        .split('\n')
-        .filter((line) => line.trim() !== '').length,
-    ).toBeLessThan(8);
+      lines.every(
+        (line) => (line.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+      ),
+    ).toBe(true);
     pickFolder([]);
     await until(() => !element('#problem', HTMLElement).hidden);
     expect(text('#problem')).toContain('No files');

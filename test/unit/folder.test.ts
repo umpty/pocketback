@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { backupsIn, sizeWarning } from '../../src/folder.ts';
+import { backupsIn, sizeWarning, whereLine } from '../../src/folder.ts';
 
 function file(path: string): File {
   const made = new File(['x'], path.slice(path.lastIndexOf('/') + 1));
@@ -56,4 +56,13 @@ test('a backup of more than 50,000 files is warned about, a smaller one is not',
   expect(sizeWarning(50_000)).toBe('');
   expect(sizeWarning(50_001)).toContain('50,001 files');
   expect(sizeWarning(100_000)).toContain('3 GB');
+});
+
+test('the page says where a backup is on the system it runs on, in the words of that system', () => {
+  expect(whereLine('MacIntel')).toContain('Shift-Command-G');
+  expect(whereLine('MacIntel')).toContain('~/Library/Application Support/MobileSync/Backup');
+  expect(whereLine('MacIntel')).not.toContain('APPDATA');
+  expect(whereLine('Win32')).toContain('%APPDATA%\\Apple Computer\\MobileSync\\Backup');
+  expect(whereLine('Win32')).toContain('%USERPROFILE%\\Apple\\MobileSync\\Backup');
+  expect(whereLine('Linux x86_64')).toContain('MobileSync');
 });

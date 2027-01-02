@@ -20,7 +20,7 @@ export type Photo = {
 export type Month = { readonly month: string; readonly count: number };
 export type Counts = {
   readonly shown: number;
-  readonly unreadable: number;
+  readonly unreadable: number | null;
   readonly elsewhere: number;
 };
 type Chat = {

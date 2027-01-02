@@ -50,7 +50,7 @@ Out of scope: a backup of somebody else, guessing a password, a browser that is 
 
 ## Constraints
 
-Chromium, Firefox and WebKit of the current Playwright, on a Mac. Budgets are measured on the Mac of the maintainer under load and on a worker of GitHub, as the report says.
+Chromium, Firefox and WebKit of the current Playwright, on a Mac. Budgets are measured by hand.
 
 | Budget | Target | Measured by |
 |---|---|---|

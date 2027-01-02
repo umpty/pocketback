@@ -399,8 +399,26 @@ async function photosPanel(panel: HTMLElement, context: Context): Promise<void> 
     ),
   );
   const counts = await context.client.call('photoCounts', []);
+  const summary = note(describeCounts(counts));
+  const settle = async (): Promise<void> => {
+    const latest = await context.client.call('photoCounts', []);
+    summary.textContent = describeCounts(latest);
+    if (latest.unreadable === null) {
+      later();
+    }
+  };
+  const later = (): void => {
+    setTimeout(() => {
+      if (summary.isConnected) {
+        guard(context, settle());
+      }
+    }, 1000);
+  };
+  if (counts.unreadable === null) {
+    later();
+  }
   panel.replaceChildren(
-    note(describeCounts(counts)),
+    summary,
     make('div', { 'data-part': 'bar' }, picker, everything),
     grid,
     more,
