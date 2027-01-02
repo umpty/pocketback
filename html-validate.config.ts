@@ -11,7 +11,7 @@ import html5 from 'html-validate/elements/html5';
 import { document, recommended } from 'html-validate/presets';
 
 const root = resolve('dist');
-const site = 'https://umpty.org/pocketback/';
+const site = 'https://umpty.github.io/pocketback/';
 const policy = 'meta[http-equiv="Content-Security-Policy"]';
 const references = ['href', 'src', 'poster', 'data'];
 
@@ -83,12 +83,8 @@ function isStrict(content: string): boolean {
     directives.get('default-src')?.join() === "'none'" &&
     /^'(none|self)'$/.test(directives.get('base-uri')?.join() ?? '') &&
     directives.get('require-trusted-types-for')?.join() === "'script'" &&
-    ['script-src', 'script-src-elem', 'script-src-attr'].every((name) =>
+    ['script-src', 'script-src-elem', 'script-src-attr', 'worker-src'].every((name) =>
       (directives.get(name) ?? []).every((source) => scripts.test(source)),
-    ) &&
-    // A worker started from a blob has the policy of the page, which one started from a file does not.
-    (directives.get('worker-src') ?? []).every(
-      (source) => source === 'blob:' || scripts.test(source),
     ) &&
     [...directives.values()].every((sources) =>
       sources.every((source) => source !== '*' && !/^'unsafe-(inline|eval|hashes)'$/.test(source)),
