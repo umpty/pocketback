@@ -212,8 +212,10 @@ test('every kind of fault is counted and named in the report after the check', a
     'AppDomain-x/Documents/closed.bin',
   ]);
   expect(byKind['File does not decrypt']?.names).toEqual(['AppDomain-x/Documents/damaged.bin']);
-  expect(report.notes.join(' ')).toContain('1 classes of key');
-  expect(report.notes.join(' ')).toContain('messages keep their text');
+  expect(report.notes).toContain('1 class of key in the backup stays closed.');
+  expect(report.notes).toContain(
+    '1 message keeps its text in a form this page does not read, and is marked as such.',
+  );
   session.close();
 });
 

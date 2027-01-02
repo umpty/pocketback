@@ -26,6 +26,10 @@ export function count(value: number): string {
   return numbers.format(value);
 }
 
+export function plural(value: number, one: string, more: string): string {
+  return value === 1 ? one : more;
+}
+
 export function bytes(value: number): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let size = value;
